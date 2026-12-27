@@ -22,7 +22,6 @@ import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/* JADX INFO: loaded from: classes2.dex */
 public class ShadowApi {
     private static final String AMPREM_BASE = "https://am.zervida.my.id";
     private static final long AMPREM_TIMEOUT_MS = 300000;
@@ -237,8 +236,6 @@ public class ShadowApi {
         return null;
     }
 
-    /* JADX WARN: Can't fix incorrect switch cases order, some code will duplicate */
-    /* JADX WARN: Code duplicated, block: B:56:0x00c3  */
     private static JSONObject dispatchDownload(String platform, String input, String format, String mode, int limit) throws Exception {
         switch (platform) {
             case "youtube":
@@ -470,35 +467,8 @@ public class ShadowApi {
         return new JSONObject().put("playlistId", listId).put("title", title).put("author", "YouTube").put("totalFound", items.length()).put("items", items);
     }
 
-    /* JADX WARN: Code duplicated, block: B:160:0x0301  */
-    /* JADX WARN: Code duplicated, block: B:165:0x0316  */
-    /* JADX WARN: Code duplicated, block: B:167:0x0325  */
-    /* JADX WARN: Code duplicated, block: B:168:0x0328  */
-    /* JADX WARN: Code duplicated, block: B:171:0x033c  */
-    /* JADX WARN: Code duplicated, block: B:173:0x0350  */
-    /* JADX WARN: Code duplicated, block: B:176:0x0370  */
-    /* JADX WARN: Code duplicated, block: B:179:0x037a A[ADDED_TO_REGION] */
-    /* JADX WARN: Unreachable blocks removed: 2, instructions: 4 */
     private static JSONObject downloadYoutubeItem(String url, String requestedFormat) throws Exception {
         String string;
-        String metaThumb;
-        String metaThumb2;
-        String metaTitle;
-        String metaAuthor;
-        String metaThumb3;
-        String metaAuthor2;
-        String metaThumb4;
-        String vid;
-        JSONArray options;
-        String canonical;
-        String metaThumb5;
-        String provider;
-        String metaTitle2;
-        String metaThumb6;
-        String dl;
-        boolean z;
-        boolean music;
-        String str;
         StringBuilder sb;
         String str2;
         boolean music2 = isYtMusic(url);
@@ -517,293 +487,97 @@ public class ShadowApi {
             string = url;
         }
         String canonical2 = string;
-        String metaAuthor3 = "YouTube";
-        String metaThumb7 = vid2 != null ? "https://i.ytimg.com/vi/" + vid2 + "/hqdefault.jpg" : null;
+        String metaTitle = "YouTube Media";
+        String metaAuthor2 = "YouTube";
+        String metaThumb4 = vid2 != null ? "https://i.ytimg.com/vi/" + vid2 + "/hqdefault.jpg" : null;
         try {
-            metaThumb = metaThumb7;
-            try {
-                String metaAuthor4 = "YouTube";
-                try {
-                    HttpResult oe = httpGet("https://www.youtube.com/oembed?format=json&url=" + enc(canonical2), null, 10000);
-                    JSONObject oj = parseJsonSafe(oe.body);
-                    metaTitle = !oj.optString("title").isEmpty() ? oj.optString("title") : "YouTube Media";
-                    try {
-                        String metaTitle3 = oj.optString("author_name");
-                        metaAuthor4 = metaTitle3.isEmpty() ? "YouTube" : oj.optString("author_name");
-                        metaThumb3 = !oj.optString("thumbnail_url").isEmpty() ? oj.optString("thumbnail_url") : metaThumb;
-                        metaAuthor = metaAuthor4;
-                    } catch (Exception e) {
-                        metaThumb2 = metaTitle;
-                        metaAuthor3 = metaAuthor4;
-                        metaTitle = metaThumb2;
-                        metaAuthor = metaAuthor3;
-                        metaThumb3 = metaThumb;
-                    }
-                } catch (Exception e2) {
-                    metaThumb2 = r11;
-                    metaAuthor3 = metaAuthor4;
-                }
-            } catch (Exception e3) {
-                metaThumb2 = r11;
+            HttpResult oe = httpGet("https://www.youtube.com/oembed?format=json&url=" + enc(canonical2), null, 10000);
+            JSONObject oj = parseJsonSafe(oe.body);
+            if (!oj.optString("title").isEmpty()) {
+                metaTitle = oj.optString("title");
             }
-        } catch (Exception e4) {
-            metaThumb = metaThumb7;
-            metaThumb2 = r11;
+            if (!oj.optString("author_name").isEmpty()) {
+                metaAuthor2 = oj.optString("author_name");
+            }
+            if (!oj.optString("thumbnail_url").isEmpty()) {
+                metaThumb4 = oj.optString("thumbnail_url");
+            }
+        } catch (Exception ignored) {
         }
+
         JSONArray options2 = new JSONArray();
         String provider2 = null;
         String lastErr = null;
         try {
-            metaThumb4 = metaThumb3;
-            try {
-                String apiUrl = "https://my.izuka-api.xyz/api/downloader/" + ("mp3".equals(format) ? "ytmp3" : "ytmp4") + "?url=" + enc(canonical2);
-                vid = vid2;
-                try {
-                    HttpResult r = httpGet(apiUrl, defaultHeaders(null), 40000);
-                    JSONObject j = parseJsonSafe(r.body);
-                    JSONObject res = j.optJSONObject("result");
-                    if (res == null) {
-                        metaAuthor2 = metaAuthor;
-                        music2 = music2;
-                    } else if ("mp3".equals(format)) {
-                        try {
-                            String dl2 = res.optString("download_url", res.optString("url", ""));
-                            if (!dl2.isEmpty()) {
-                                options2.put(makeYtOption("MP3 Audio", "Audio", "mp3", dl2, "audio", metaTitle));
-                                provider2 = "izuka-api";
+            String apiUrl = "https://my.izuka-api.xyz/api/downloader/" + ("mp3".equals(format) ? "ytmp3" : "ytmp4") + "?url=" + enc(canonical2);
+            HttpResult r = httpGet(apiUrl, defaultHeaders(null), 40000);
+            JSONObject j = parseJsonSafe(r.body);
+            JSONObject res = j.optJSONObject("result");
+            if (res != null) {
+                if ("mp3".equals(format)) {
+                    String dl2 = res.optString("download_url", res.optString("url", ""));
+                    if (!dl2.isEmpty()) {
+                        options2.put(makeYtOption("MP3 Audio", "Audio", "mp3", dl2, "audio", metaTitle));
+                        provider2 = "izuka-api";
+                    }
+                } else {
+                    JSONArray videos = res.optJSONArray("video_normal");
+                    if (videos != null) {
+                        for (int i = 0; i < videos.length() && options2.length() < 6; i++) {
+                            JSONObject v = videos.optJSONObject(i);
+                            if (v != null && !v.optString("url").isEmpty()) {
+                                String q = v.optString("quality", "HD");
+                                options2.put(makeYtOption("MP4 " + q, q, "mp4", v.optString("url"), "video", metaTitle));
                             }
-                            metaAuthor2 = metaAuthor;
-                            music2 = music2;
-                        } catch (Exception e5) {
-                            e = e5;
-                            metaAuthor2 = metaAuthor;
-                            music2 = music2;
-                            lastErr = e.getMessage();
                         }
-                    } else {
-                        JSONArray videos = res.optJSONArray("video_normal");
-                        if (videos != null) {
-                            int i = 0;
-                            while (true) {
-                                metaAuthor2 = metaAuthor;
-                                try {
-                                    if (i >= videos.length() || options2.length() >= 6) {
-                                        break;
-                                    }
-                                    JSONObject v = videos.optJSONObject(i);
-                                    if (v != null && !v.optString("url").isEmpty()) {
-                                        String q = v.optString("quality", "HD");
-                                        options2.put(makeYtOption("MP4 " + q, q, "mp4", v.optString("url"), "video", metaTitle));
-                                    }
-                                    try {
-                                        i++;
-                                        metaAuthor = metaAuthor2;
-                                        videos = videos;
-                                        music2 = music2;
-                                    } catch (Exception e6) {
-                                        e = e6;
-                                    }
-                                    e = e6;
-                                } catch (Exception e7) {
-                                    e = e7;
-                                    music2 = music2;
-                                }
-                                lastErr = e.getMessage();
-                            }
-                            music2 = music2;
-                            int i2 = options2.length();
-                            if (i2 > 0) {
-                                provider2 = "izuka-api";
-                            }
-                        } else {
-                            metaAuthor2 = metaAuthor;
-                            music2 = music2;
+                        if (options2.length() > 0) {
+                            provider2 = "izuka-api";
                         }
                     }
-                } catch (Exception e8) {
-                    e = e8;
-                    metaAuthor2 = metaAuthor;
-                    music2 = music2;
                 }
-            } catch (Exception e9) {
-                e = e9;
-                metaAuthor2 = metaAuthor;
-                music2 = music2;
-                vid = vid2;
             }
-        } catch (Exception e10) {
-            e = e10;
-            metaAuthor2 = metaAuthor;
-            music2 = music2;
-            metaThumb4 = metaThumb3;
-            vid = vid2;
+        } catch (Exception e) {
+            lastErr = e.getMessage();
         }
-        if (options2.length() == 0) {
+
+        JSONArray options = options2;
+        String canonical = canonical2;
+        String metaThumb5 = metaThumb4;
+
+        if (options.length() == 0) {
             try {
                 JSONObject bj = btchGet("youtube", canonical2);
                 JSONObject res2 = bj.optJSONObject("result");
                 if (res2 == null) {
                     res2 = bj;
                 }
-                if (res2.optString("title").isEmpty()) {
-                    metaTitle2 = metaTitle;
-                } else {
-                    try {
-                        metaTitle2 = res2.optString("title");
-                    } catch (Exception e11) {
-                        e = e11;
-                        options = options2;
-                        canonical = canonical2;
-                        metaThumb5 = metaThumb4;
-                        if (lastErr == null) {
-                            lastErr = e.getMessage();
-                        }
-                        provider = provider2;
-                        if (options.length() == 0) {
-                            StringBuilder sbAppend = new StringBuilder().append("Gagal mengambil link download YouTube (");
-                            if (lastErr != null) {
-                                str = lastErr;
-                            } else {
-                                str = "server sibuk";
-                            }
-                            throw new Exception(sbAppend.append(str).append(").").toString());
-                        }
-                        JSONArray media = new JSONArray();
-                        z = false;
-                        media.put(options.getJSONObject(0));
-                        music = music2;
-                        JSONObject jSONObjectPut = new JSONObject().put("platform", music2 ? "ytmusic" : "youtube").put("kind", "single").put("isMusic", music).put("format", format);
-                        if (music) {
-                            z = true;
-                        }
-                        return jSONObjectPut.put("switchedToMp3", z).put("provider", provider).put("title", metaTitle).put("author", metaAuthor2).put("duration", "-").put("thumbnail", metaThumb5).put("sourceUrl", canonical).put("media", media).put("options", options);
-                    }
+                if (!res2.optString("title").isEmpty()) {
+                    metaTitle = res2.optString("title");
                 }
-                try {
-                    if (res2.optString("thumb").isEmpty()) {
-                        metaThumb6 = metaThumb4;
-                    } else {
-                        try {
-                            metaThumb6 = res2.optString("thumb");
-                        } catch (Exception e12) {
-                            e = e12;
-                            metaTitle = metaTitle2;
-                            options = options2;
-                            canonical = canonical2;
-                            metaThumb5 = metaThumb4;
-                            if (lastErr == null) {
-                                lastErr = e.getMessage();
-                            }
-                            provider = provider2;
-                            if (options.length() == 0) {
-                                StringBuilder sbAppend2 = new StringBuilder().append("Gagal mengambil link download YouTube (");
-                                if (lastErr != null) {
-                                    str = lastErr;
-                                } else {
-                                    str = "server sibuk";
-                                }
-                                throw new Exception(sbAppend2.append(str).append(").").toString());
-                            }
-                            JSONArray media2 = new JSONArray();
-                            z = false;
-                            media2.put(options.getJSONObject(0));
-                            music = music2;
-                            JSONObject jSONObjectPut2 = new JSONObject().put("platform", music2 ? "ytmusic" : "youtube").put("kind", "single").put("isMusic", music).put("format", format);
-                            if (music) {
-                                z = true;
-                            }
-                            return jSONObjectPut2.put("switchedToMp3", z).put("provider", provider).put("title", metaTitle).put("author", metaAuthor2).put("duration", "-").put("thumbnail", metaThumb5).put("sourceUrl", canonical).put("media", media2).put("options", options);
-                        }
-                    }
-                    try {
-                        if ("mp3".equals(format)) {
-                            try {
-                                dl = res2.optString("mp3", res2.optString("audio", ""));
-                            } catch (Exception e13) {
-                                e = e13;
-                                metaThumb5 = metaThumb6;
-                                metaTitle = metaTitle2;
-                                options = options2;
-                                canonical = canonical2;
-                                if (lastErr == null) {
-                                    lastErr = e.getMessage();
-                                }
-                                provider = provider2;
-                                if (options.length() == 0) {
-                                    StringBuilder sbAppend3 = new StringBuilder().append("Gagal mengambil link download YouTube (");
-                                    if (lastErr != null) {
-                                        str = lastErr;
-                                    } else {
-                                        str = "server sibuk";
-                                    }
-                                    throw new Exception(sbAppend3.append(str).append(").").toString());
-                                }
-                                JSONArray media3 = new JSONArray();
-                                z = false;
-                                media3.put(options.getJSONObject(0));
-                                music = music2;
-                                JSONObject jSONObjectPut3 = new JSONObject().put("platform", music2 ? "ytmusic" : "youtube").put("kind", "single").put("isMusic", music).put("format", format);
-                                if (music) {
-                                    z = true;
-                                }
-                                return jSONObjectPut3.put("switchedToMp3", z).put("provider", provider).put("title", metaTitle).put("author", metaAuthor2).put("duration", "-").put("thumbnail", metaThumb5).put("sourceUrl", canonical).put("media", media3).put("options", options);
-                            }
-                        } else {
-                            dl = res2.optString("mp4", res2.optString("video", ""));
-                        }
-                        if (dl.isEmpty()) {
-                            options = options2;
-                            canonical = canonical2;
-                        } else {
-                            options = options2;
-                            canonical = canonical2;
-                            try {
-                                options.put(makeYtOption("mp3".equals(format) ? "MP3 Audio" : "MP4 Video", "HD", format, dl, "mp3".equals(format) ? "audio" : "video", metaTitle2));
-                                provider2 = "btch-backend";
-                            } catch (Exception e14) {
-                                e = e14;
-                                metaThumb5 = metaThumb6;
-                                metaTitle = metaTitle2;
-                                if (lastErr == null) {
-                                    lastErr = e.getMessage();
-                                }
-                                provider = provider2;
-                            }
-                        }
-                        metaThumb5 = metaThumb6;
-                        metaTitle = metaTitle2;
-                        provider = provider2;
-                    } catch (Exception e15) {
-                        e = e15;
-                        options = options2;
-                        canonical = canonical2;
-                        metaThumb5 = metaThumb6;
-                        metaTitle = metaTitle2;
-                    }
-                } catch (Exception e16) {
-                    e = e16;
-                    options = options2;
-                    canonical = canonical2;
-                    metaTitle = metaTitle2;
-                    metaThumb5 = metaThumb4;
+                if (!res2.optString("thumb").isEmpty()) {
+                    metaThumb5 = res2.optString("thumb");
                 }
-            } catch (Exception e17) {
-                e = e17;
-                options = options2;
-                canonical = canonical2;
-                metaThumb5 = metaThumb4;
+                String dl = "mp3".equals(format)
+                        ? res2.optString("mp3", res2.optString("audio", ""))
+                        : res2.optString("mp4", res2.optString("video", ""));
+                if (!dl.isEmpty()) {
+                    options.put(makeYtOption(
+                            "mp3".equals(format) ? "MP3 Audio" : "MP4 Video",
+                            "HD",
+                            format,
+                            dl,
+                            "mp3".equals(format) ? "audio" : "video",
+                            metaTitle
+                    ));
+                    provider2 = "btch-backend";
+                }
+            } catch (Exception e) {
+                if (lastErr == null) {
+                    lastErr = e.getMessage();
+                }
             }
-        } else {
-            options = options2;
-            canonical = canonical2;
-            provider = provider2;
-            metaThumb5 = metaThumb4;
         }
-        // PATCH: izuka-api dan btch-backend (di atas) adalah dua provider asli APK ini.
-        // Kalau keduanya gagal (options masih kosong), coba dua provider tambahan yang
-        // berbasis script yang kamu kirim (youtubeultra.com utk mp4, toolsforfree.app
-        // utk mp3) sebelum benar-benar menyerah. Ini murni fallback ke-3/ke-4 — kalau
-        // izuka-api atau btch-backend masih hidup, kode di atas ini tidak pernah tersentuh.
+
         if (options.length() == 0) {
             try {
                 if ("mp3".equals(format)) {
@@ -830,44 +604,31 @@ public class ShadowApi {
             }
         }
         if (options.length() == 0) {
-            StringBuilder sbAppend4 = new StringBuilder().append("Gagal mengambil link download YouTube (");
-            if (lastErr != null) {
-                str = lastErr;
-            } else {
-                str = "server sibuk";
-            }
-            throw new Exception(sbAppend4.append(str).append(").").toString());
+            throw new Exception("Gagal mengambil link download YouTube (" + (lastErr != null ? lastErr : "server sibuk") + ").");
         }
         JSONArray media4 = new JSONArray();
-        z = false;
         media4.put(options.getJSONObject(0));
-        music = music2;
-        JSONObject jSONObjectPut4 = new JSONObject().put("platform", music2 ? "ytmusic" : "youtube").put("kind", "single").put("isMusic", music).put("format", format);
-        if (music && "mp4".equals(requestedFormat)) {
-            z = true;
-        }
-        return jSONObjectPut4.put("switchedToMp3", z).put("provider", provider).put("title", metaTitle).put("author", metaAuthor2).put("duration", "-").put("thumbnail", metaThumb5).put("sourceUrl", canonical).put("media", media4).put("options", options);
+        boolean z = music2 && "mp4".equals(requestedFormat);
+        return new JSONObject()
+                .put("platform", music2 ? "ytmusic" : "youtube")
+                .put("kind", "single")
+                .put("isMusic", music2)
+                .put("format", format)
+                .put("switchedToMp3", z)
+                .put("provider", provider2)
+                .put("title", metaTitle)
+                .put("author", metaAuthor2)
+                .put("duration", "-")
+                .put("thumbnail", metaThumb5)
+                .put("sourceUrl", canonical)
+                .put("media", media4)
+                .put("options", options);
     }
 
     private static JSONObject makeYtOption(String label, String quality, String ext, String url, String type, String title) throws Exception {
         String filename = sanitizeFilename(title, "youtube", 60) + "." + ext;
         return new JSONObject().put("label", label).put("quality", quality).put("ext", ext).put("url", url).put("type", type).put("filename", filename).put("previewUrl", buildProxyUrl(url, "https://www.youtube.com/", null, false)).put("proxyUrl", buildProxyUrl(url, "https://www.youtube.com/", filename, true));
     }
-
-    // ===================================================================================
-    // PATCH: fallback YouTube tambahan, diporting dari dua script Node.js yang kamu kirim
-    // (ytmp4danmp4.js / "YouTubeUltra Downloader" dan ytmp3.js / "YouTube MP3"). Keduanya
-    // dipakai sebagai provider ke-3/ke-4, hanya dicoba kalau izuka-api DAN btch-backend
-    // sudah gagal duluan (lihat pemanggilannya di downloadYoutubeItem di atas).
-    //
-    // CATATAN JUJUR: saya tidak bisa menguji dua endpoint ini secara langsung dari sini —
-    // sandbox tempat saya kerja memblokir akses ke domain pihak ketiga seperti ini. Logika
-    // di bawah mengikuti persis alur yang ada di script aslimu (job dibuat lewat POST,
-    // di-poll sampai "ready", lalu link diresolve), tapi kalau struktur API youtubeultra.com
-    // / toolsforfree.app sudah berubah sejak script itu kamu dapat, method ini akan gagal
-    // dengan rapi (exception tertangkap di atas, provider lain yang sudah jalan tidak ikut
-    // terganggu) — bukan nge-crash app. Uji dulu di build debug sebelum rilis.
-    // ===================================================================================
 
     private static final String YOUTUBEULTRA_BASE = "https://youtubeultra.com";
     private static final String TOOLSFORFREE_BASE = "https://toolsforfree.app";
@@ -918,7 +679,6 @@ public class ShadowApi {
     }
 
     private static String fetchYoutubeUltraMp3(String youtubeUrl) throws Exception {
-        // toolsforfree.app (ytmp3.js): job-based, polling, lalu link download langsung.
         Map<String, String> h = defaultHeaders(TOOLSFORFREE_BASE + "/youtube-to-mp3");
         h.put("Content-Type", "application/json");
         h.put("Origin", TOOLSFORFREE_BASE);
@@ -1029,27 +789,16 @@ public class ShadowApi {
                 String host = strArr2[i2];
                 try {
                     strArr = strArr2;
-                    try {
-                        try {
-                            HttpResult r2 = httpGet(host + "/api/?url=" + enc(url2) + "&hd=1", tikwmHeaders(host), 20000);
-                            JSONObject j4 = parseJsonSafe(r2.body);
-                            if (j4.optInt("code", -1) == 0 && j4.optJSONObject("data") != null) {
-                                JSONObject d = j4.optJSONObject("data");
-                                j = d;
-                                break;
-                            }
-                            String lastErr3 = j4.optString("msg", "Respon TikWM tidak valid.");
-                            lastErr2 = lastErr3;
-                        } catch (Exception e) {
-                            e = e;
-                            lastErr2 = e.getMessage();
-                        }
-                    } catch (Exception e2) {
-                        e = e2;
+                    HttpResult r2 = httpGet(host + "/api/?url=" + enc(url2) + "&hd=1", tikwmHeaders(host), 20000);
+                    JSONObject j4 = parseJsonSafe(r2.body);
+                    if (j4.optInt("code", -1) == 0 && j4.optJSONObject("data") != null) {
+                        j = j4.optJSONObject("data");
+                        break;
                     }
-                } catch (Exception e3) {
-                    e = e3;
+                    lastErr2 = j4.optString("msg", "Respon TikWM tidak valid.");
+                } catch (Exception e) {
                     strArr = strArr2;
+                    lastErr2 = e.getMessage();
                 }
                 i2++;
                 str9 = str;
@@ -1151,12 +900,6 @@ public class ShadowApi {
         return h;
     }
 
-    /* JADX WARN: Code duplicated, block: B:42:0x0113  */
-    /* JADX WARN: Code duplicated, block: B:46:0x014e  */
-    /* JADX WARN: Code duplicated, block: B:49:0x015b  */
-    /* JADX WARN: Code duplicated, block: B:50:0x015e  */
-    /* JADX WARN: Code duplicated, block: B:53:0x016d  */
-    /* JADX WARN: Code duplicated, block: B:54:0x0177  */
     private static JSONObject fetchInstagram(String rawInput, String mode) throws Exception {
         JSONArray list;
         String body;
@@ -1267,9 +1010,6 @@ public class ShadowApi {
         return new JSONObject().put("platform", "instagram").put("kind", media.length() > 1 ? "gallery" : "single").put("title", url.contains("/stories/") ? "Instagram Story" : "Instagram Media").put("author", "Instagram").put("sourceUrl", url).put("media", media);
     }
 
-    /* JADX WARN: Code duplicated, block: B:121:0x03d8  */
-    /* JADX WARN: Code duplicated, block: B:96:0x0299  */
-    /* JADX WARN: Unreachable blocks removed: 2, instructions: 3 */
     private static JSONObject fetchTwitter(String rawUrl) throws Exception {
         String str;
         String str2;
@@ -1300,181 +1040,48 @@ public class ShadowApi {
         }
         String url5 = url4;
         try {
-            try {
-                String form = "q=" + enc(url5) + "&lang=id&cftoken=";
-                Map<String, String> h = defaultHeaders("https://savetwitter.net/id3");
-                obj = "X / Twitter";
-                str3 = "author";
-                try {
-                    h.put("Content-Type", "application/x-www-form-urlencoded");
-                    h.put("X-Requested-With", "XMLHttpRequest");
-                    h.put("Origin", "https://savetwitter.net");
-                    HttpResult r = httpPost("https://savetwitter.net/api/ajaxSearch", form, h, 25000);
-                    JSONObject j = parseJsonSafe(r.body);
-                    String html2 = j.optString("data", "");
-                    if (html2.isEmpty()) {
-                        str = "label";
-                        str2 = "video";
-                        str4 = "title";
-                        str5 = "media";
-                        url = url5;
-                        html = "sourceUrl";
-                    } else {
-                        String title = regexGroup(html2, "<h3>(.*?)</h3>", 32);
-                        if (title != null) {
-                            try {
-                                strTrim = htmlDecode(title.replaceAll("<[^>]+>", "")).trim();
-                            } catch (Exception e) {
-                                str = "label";
-                                str2 = "video";
-                                str4 = "title";
-                                str5 = "media";
-                                url = url5;
-                                html = "sourceUrl";
-                                JSONObject bj = btchGet("twitter", url);
-                                urls = bj.optJSONArray("url");
-                                if (urls == null) {
-                                }
-                                throw new Exception("Gagal mengambil media dari X / Twitter. Pastikan tweet publik dan memiliki video/gambar.");
-                            }
-                        } else {
-                            strTrim = "Twitter Video";
-                        }
-                        String title2 = strTrim;
-                        String dur = regexGroup(html2, "<p>(\\d+:\\d+)</p>", 0);
-                        String thumb = regexGroup(html2, "<img src=\"([^\"]+)\"", 0);
-                        String safeBase = sanitizeFilename(title2, "twitter", 50);
-                        JSONArray media2 = new JSONArray();
-                        Matcher mp4m = Pattern.compile("href=\"(https://dl\\.snapcdn\\.app/get\\?token=[^\"]+)\".*?MP4\\s*\\(([^)]+)\\)", 34).matcher(html2);
-                        while (true) {
-                            String html3 = html2;
-                            if (!mp4m.find()) {
-                                break;
-                            }
-                            try {
-                                String mUrl = mp4m.group(1);
-                                str7 = str13;
-                                try {
-                                    String q = mp4m.group(2).trim();
-                                    Matcher mp4m2 = mp4m;
-                                    String safeBase2 = safeBase;
-                                    String fn = safeBase + "_" + q.replaceAll("\\W+", str12) + ".mp4";
-                                    String str14 = str12;
-                                    str2 = url3;
-                                    try {
-                                        str = str8;
-                                        try {
-                                            JSONArray media3 = media2;
-                                            media3.put(new JSONObject().put("type", url3).put(str8, "MP4 (" + q + ")").put("quality", q).put("url", mUrl).put("filename", fn).put("previewUrl", buildProxyUrl(mUrl, "https://savetwitter.net/", null, false)).put("proxyUrl", buildProxyUrl(mUrl, "https://savetwitter.net/", fn, true)));
-                                            media2 = media3;
-                                            html2 = html3;
-                                            str13 = str7;
-                                            mp4m = mp4m2;
-                                            safeBase = safeBase2;
-                                            str12 = str14;
-                                            url3 = str2;
-                                            str8 = str;
-                                        } catch (Exception e2) {
-                                            str5 = "media";
-                                            url = url5;
-                                            html = "sourceUrl";
-                                            str4 = str7;
-                                            JSONObject bj2 = btchGet("twitter", url);
-                                            urls = bj2.optJSONArray("url");
-                                            if (urls == null) {
-                                            }
-                                            throw new Exception("Gagal mengambil media dari X / Twitter. Pastikan tweet publik dan memiliki video/gambar.");
-                                        }
-                                    } catch (Exception e3) {
-                                        str = str8;
-                                    }
-                                } catch (Exception e4) {
-                                    str = str8;
-                                    str2 = url3;
-                                }
-                            } catch (Exception e5) {
-                                str = str8;
-                                str2 = url3;
-                                str7 = str13;
-                            }
-                        }
-                        str = str8;
-                        str2 = url3;
-                        String str15 = str13;
-                        JSONArray media4 = media2;
-                        try {
-                            if (media4.length() > 0) {
-                                str4 = str15;
-                                try {
-                                    try {
-                                        JSONObject jSONObjectPut = new JSONObject().put("platform", "twitter").put("kind", "single").put(str4, title2).put(str3, obj).put("duration", dur != null ? dur : "-");
-                                        if (thumb != null) {
-                                            str3 = str3;
-                                            obj = obj;
-                                            try {
-                                                objBuildProxyUrl = buildProxyUrl(thumb, "https://savetwitter.net/", null, false);
-                                            } catch (Exception e6) {
-                                                str5 = "media";
-                                                url = url5;
-                                                html = "sourceUrl";
-                                            }
-                                        } else {
-                                            str3 = str3;
-                                            obj = obj;
-                                            objBuildProxyUrl = JSONObject.NULL;
-                                        }
-                                        JSONObject jSONObjectPut2 = jSONObjectPut.put("thumbnail", objBuildProxyUrl);
-                                        url = url5;
-                                        html = "sourceUrl";
-                                        try {
-                                            str5 = "media";
-                                            try {
-                                                return jSONObjectPut2.put(html, url).put(str5, media4);
-                                            } catch (Exception e7) {
-                                            }
-                                        } catch (Exception e8) {
-                                            str5 = "media";
-                                        }
-                                    } catch (Exception e9) {
-                                        str3 = str3;
-                                        obj = obj;
-                                        str5 = "media";
-                                        url = url5;
-                                        html = "sourceUrl";
-                                    }
-                                } catch (Exception e10) {
-                                }
-                            } else {
-                                str5 = "media";
-                                url = url5;
-                                html = "sourceUrl";
-                                str4 = str15;
-                            }
-                        } catch (Exception e11) {
-                            str5 = "media";
-                            url = url5;
-                            html = "sourceUrl";
-                            str4 = str15;
-                        }
-                    }
-                } catch (Exception e12) {
-                    str = str8;
-                    str2 = url3;
-                    str4 = str13;
-                    str5 = "media";
-                    url = url5;
-                    html = "sourceUrl";
-                    JSONObject bj3 = btchGet("twitter", url);
-                    urls = bj3.optJSONArray("url");
-                    if (urls == null) {
-                    }
-                    throw new Exception("Gagal mengambil media dari X / Twitter. Pastikan tweet publik dan memiliki video/gambar.");
-                }
-            } catch (Exception e13) {
+            String form = "q=" + enc(url5) + "&lang=id&cftoken=";
+            Map<String, String> h = defaultHeaders("https://savetwitter.net/id3");
+            obj = "X / Twitter";
+            str3 = "author";
+            h.put("Content-Type", "application/x-www-form-urlencoded");
+            h.put("X-Requested-With", "XMLHttpRequest");
+            h.put("Origin", "https://savetwitter.net");
+            HttpResult r = httpPost("https://savetwitter.net/api/ajaxSearch", form, h, 25000);
+            JSONObject j = parseJsonSafe(r.body);
+            String html2 = j.optString("data", "");
+            if (html2.isEmpty()) {
                 str = "label";
                 str2 = "video";
-                obj = "X / Twitter";
-                str3 = "author";
+                str4 = "title";
+                str5 = "media";
+                url = url5;
+                html = "sourceUrl";
+            } else {
+                String title = regexGroup(html2, "<h3>(.*?)</h3>", 32);
+                strTrim = title != null ? htmlDecode(title.replaceAll("<[^>]+>", "")).trim() : "Twitter Video";
+                String title2 = strTrim;
+                String dur = regexGroup(html2, "<p>(\\d+:\\d+)</p>", 0);
+                String thumb = regexGroup(html2, "<img src=\"([^\"]+)\"", 0);
+                String safeBase = sanitizeFilename(title2, "twitter", 50);
+                JSONArray media2 = new JSONArray();
+                Matcher mp4m = Pattern.compile("href=\"(https://dl\\.snapcdn\\.app/get\\?token=[^\"]+)\".*?MP4\\s*\\(([^)]+)\\)", 34).matcher(html2);
+                while (mp4m.find()) {
+                    String mUrl = mp4m.group(1);
+                    String q = mp4m.group(2).trim();
+                    String fn = safeBase + "_" + q.replaceAll("\\W+", str12) + ".mp4";
+                    media2.put(new JSONObject().put("type", url3).put(str8, "MP4 (" + q + ")").put("quality", q).put("url", mUrl).put("filename", fn).put("previewUrl", buildProxyUrl(mUrl, "https://savetwitter.net/", null, false)).put("proxyUrl", buildProxyUrl(mUrl, "https://savetwitter.net/", fn, true)));
+                }
+                str = str8;
+                str2 = url3;
+                str4 = str13;
+                url = url5;
+                html = "sourceUrl";
+                str5 = "media";
+                if (media2.length() > 0) {
+                    objBuildProxyUrl = thumb != null ? buildProxyUrl(thumb, "https://savetwitter.net/", null, false) : JSONObject.NULL;
+                    return new JSONObject().put("platform", "twitter").put("kind", "single").put(str4, title2).put(str3, obj).put("duration", dur != null ? dur : "-").put("thumbnail", objBuildProxyUrl).put(html, url).put(str5, media2);
+                }
             }
         } catch (Exception e14) {
             str = "label";
@@ -1488,7 +1095,7 @@ public class ShadowApi {
         }
         JSONObject bj4 = btchGet("twitter", url);
         urls = bj4.optJSONArray("url");
-        if (urls == null && urls.length() > 0) {
+        if (urls != null && urls.length() > 0) {
             String title3 = bj4.optString(str4, "Twitter Video");
             String safeBase3 = sanitizeFilename(title3, "twitter", 50);
             JSONArray media5 = new JSONArray();
@@ -1527,15 +1134,9 @@ public class ShadowApi {
                 str5 = str6;
                 urls = urls2;
                 url = url2;
-                str11 = str11;
-                str10 = str10;
-                str9 = str9;
             }
-            String url6 = url;
-            JSONArray media6 = media5;
-            int i2 = media6.length();
-            if (i2 > 0) {
-                return new JSONObject().put("platform", "twitter").put("kind", "single").put(str4, title3).put(str3, obj).put(html, url6).put(str6, media6);
+            if (media5.length() > 0) {
+                return new JSONObject().put("platform", "twitter").put("kind", "single").put(str4, title3).put(str3, obj).put(html, url).put(str6, media5);
             }
         }
         throw new Exception("Gagal mengambil media dari X / Twitter. Pastikan tweet publik dan memiliki video/gambar.");
@@ -1646,848 +1247,157 @@ public class ShadowApi {
         return new JSONObject().put("platform", str3).put("kind", media.length() > 1 ? "gallery" : "single").put(str2, title).put("author", author).put("sourceUrl", url2).put("media", media);
     }
 
-    /* JADX WARN: Code duplicated, block: B:78:0x0255  */
-    /* JADX WARN: Code duplicated, block: B:89:0x0290  */
     private static JSONObject fetchDouyin(String rawUrl) throws Exception {
-        String str;
-        Object obj;
-        String str2;
-        String str3;
-        String str4;
-        String str5;
-        String v;
-        JSONObject res;
-        String str6;
-        String vid;
-        JSONObject l0;
-        String str7;
-        JSONArray media;
-        String v2;
-        String a;
-        String str8 = "label";
-        String a2 = "single";
         String url = extractFirstUrl(rawUrl);
         if (url.isEmpty()) {
             url = rawUrl.trim();
         }
-        String url2 = url;
-        String url3 = "kind";
         try {
-            try {
-                HttpResult r = httpGet("https://api.azbry.com/api/downloader/douyin?url=" + enc(url2), defaultHeaders(null), 25000);
-                JSONObject j = parseJsonSafe(r.body);
-                JSONObject res2 = j.optJSONObject("result");
-                if (!j.optBoolean("status") || res2 == null) {
-                    obj = "Video Douyin";
-                    str2 = ".mp4";
-                    str3 = "Douyin Video";
-                    str4 = "result";
-                    str5 = "filename";
-                    str8 = "label";
-                    v = "video";
-                    a2 = a2;
-                    url3 = url3;
-                    url2 = url2;
-                    str = "platform";
-                } else {
-                    String title = res2.optString("title", "Douyin Video");
-                    String safeBase = sanitizeFilename(title, "douyin", 50);
-                    JSONArray media2 = new JSONArray();
-                    String v3 = res2.optString("video");
-                    if (v3.isEmpty()) {
-                        obj = "Video Douyin";
-                        str2 = ".mp4";
-                        str3 = "Douyin Video";
-                        str4 = "result";
-                        str7 = "filename";
-                        media = media2;
-                        v2 = v3;
-                        v = "video";
-                    } else {
-                        str3 = "Douyin Video";
-                        try {
-                            String fn = safeBase + ".mp4";
-                            str2 = ".mp4";
-                            try {
-                                obj = "Video Douyin";
-                                v2 = v3;
-                                try {
-                                    str4 = "result";
-                                    str7 = "filename";
-                                    v = "video";
-                                    try {
-                                        media = media2;
-                                        media.put(new JSONObject().put("type", "video").put("label", "Video Douyin").put("url", v2).put("filename", fn).put("previewUrl", buildProxyUrl(v2, null, null, false)).put("proxyUrl", buildProxyUrl(v2, null, fn, true)));
-                                    } catch (Exception e) {
-                                        str8 = "label";
-                                        a2 = a2;
-                                        url3 = url3;
-                                        url2 = url2;
-                                        str5 = str7;
-                                        str = "platform";
-                                    }
-                                } catch (Exception e2) {
-                                    str4 = "result";
-                                    str7 = "filename";
-                                    v = "video";
-                                    str8 = "label";
-                                    a2 = a2;
-                                    url3 = url3;
-                                    url2 = url2;
-                                    str5 = str7;
-                                    str = "platform";
-                                    JSONObject bj = btchGet("douyin", url2);
-                                    res = bj.optJSONObject(str4);
-                                    if (res != null) {
-                                        str6 = v;
-                                        vid = res.optString(str6);
-                                        if (vid.isEmpty()) {
-                                            vid = l0.optString("a", l0.optString("url", ""));
-                                        }
-                                        if (!vid.isEmpty()) {
-                                            String title2 = res.optString("title", str3);
-                                            String fn2 = sanitizeFilename(title2, "douyin", 50) + str2;
-                                            return new JSONObject().put(str, "douyin").put(url3, a2).put("title", title2).put("author", "Douyin").put("sourceUrl", url2).put("media", new JSONArray().put(new JSONObject().put("type", str6).put(str8, obj).put("url", vid).put(str5, fn2).put("previewUrl", buildProxyUrl(vid, null, null, false)).put("proxyUrl", buildProxyUrl(vid, null, fn2, true))));
-                                        }
-                                    }
-                                    throw new Exception("Gagal mengambil data Douyin. Coba lagi nanti.");
-                                }
-                            } catch (Exception e3) {
-                                obj = "Video Douyin";
-                            }
-                        } catch (Exception e4) {
-                            obj = "Video Douyin";
-                            str2 = ".mp4";
-                        }
-                    }
-                    try {
-                        try {
-                            try {
-                                url2 = url2;
-                                try {
-                                    JSONObject out = new JSONObject().put("platform", "douyin").put(url3, a2).put("title", title).put("author", "Douyin").put("sourceUrl", url2).put("media", media);
-                                    String a3 = res2.optString("audio");
-                                    if (a3.isEmpty()) {
-                                        url3 = url3;
-                                        str8 = "label";
-                                        a = a3;
-                                        str5 = str7;
-                                        str = "platform";
-                                        a2 = a2;
-                                    } else {
-                                        String afn = safeBase + ".mp3";
-                                        url3 = url3;
-                                        try {
-                                            a = a3;
-                                            a2 = a2;
-                                            String str9 = str7;
-                                            try {
-                                                str = "platform";
-                                                str8 = "label";
-                                                str5 = str9;
-                                                try {
-                                                    out.put("audio", new JSONObject().put("type", "audio").put("label", "Audio Douyin (MP3)").put("url", a).put(str9, afn).put("previewUrl", buildProxyUrl(a, null, null, false)).put("proxyUrl", buildProxyUrl(a, null, afn, true)));
-                                                } catch (Exception e5) {
-                                                }
-                                            } catch (Exception e6) {
-                                                str = "platform";
-                                                str8 = "label";
-                                                str5 = str9;
-                                            }
-                                        } catch (Exception e7) {
-                                            str8 = "label";
-                                            a2 = a2;
-                                            str5 = str7;
-                                            str = "platform";
-                                        }
-                                    }
-                                    if (media.length() > 0 || !a.isEmpty()) {
-                                        return out;
-                                    }
-                                } catch (Exception e8) {
-                                    url3 = url3;
-                                }
-                            } catch (Exception e9) {
-                                url3 = url3;
-                                a2 = a2;
-                                url2 = url2;
-                                str5 = str7;
-                                str = "platform";
-                            }
-                        } catch (Exception e10) {
-                            a2 = a2;
-                            url3 = url3;
-                        }
-                    } catch (Exception e11) {
-                        str5 = str7;
-                        str = "platform";
-                    }
+            HttpResult r = httpGet("https://api.azbry.com/api/downloader/douyin?url=" + enc(url), defaultHeaders(null), 25000);
+            JSONObject j = parseJsonSafe(r.body);
+            JSONObject res2 = j.optJSONObject("result");
+            if (j.optBoolean("status") && res2 != null) {
+                String title = res2.optString("title", "Douyin Video");
+                String safeBase = sanitizeFilename(title, "douyin", 50);
+                JSONArray media = new JSONArray();
+                String v = res2.optString("video");
+                if (!v.isEmpty()) {
+                    String fn = safeBase + ".mp4";
+                    media.put(new JSONObject().put("type", "video").put("label", "Video Douyin").put("url", v).put("filename", fn).put("previewUrl", buildProxyUrl(v, null, null, false)).put("proxyUrl", buildProxyUrl(v, null, fn, true)));
                 }
-            } catch (Exception e12) {
-                obj = "Video Douyin";
-                str2 = ".mp4";
-                str3 = "Douyin Video";
-                str4 = "result";
-                str5 = "filename";
-                v = "video";
+                JSONObject out = new JSONObject().put("platform", "douyin").put("kind", "single").put("title", title).put("author", "Douyin").put("sourceUrl", url).put("media", media);
+                String a = res2.optString("audio");
+                if (!a.isEmpty()) {
+                    String afn = safeBase + ".mp3";
+                    out.put("audio", new JSONObject().put("type", "audio").put("label", "Audio Douyin (MP3)").put("url", a).put("filename", afn).put("previewUrl", buildProxyUrl(a, null, null, false)).put("proxyUrl", buildProxyUrl(a, null, afn, true)));
+                }
+                if (media.length() > 0 || !a.isEmpty()) {
+                    return out;
+                }
             }
-        } catch (Exception e13) {
-            str = "platform";
-            obj = "Video Douyin";
-            str2 = ".mp4";
-            str3 = "Douyin Video";
-            str4 = "result";
-            str5 = "filename";
-            str8 = "label";
-            v = "video";
-            a2 = a2;
-            url3 = url3;
-            url2 = url2;
+        } catch (Exception ignored) {
         }
-        JSONObject bj2 = btchGet("douyin", url2);
-        res = bj2.optJSONObject(str4);
+        JSONObject bj = btchGet("douyin", url);
+        JSONObject res = bj.optJSONObject("result");
         if (res != null) {
-            str6 = v;
-            vid = res.optString(str6);
+            String vid = res.optString("video");
+            JSONObject l0;
             if (vid.isEmpty() && res.optJSONArray("links") != null && res.optJSONArray("links").length() > 0 && (l0 = res.optJSONArray("links").optJSONObject(0)) != null) {
                 vid = l0.optString("a", l0.optString("url", ""));
             }
             if (!vid.isEmpty()) {
-                String title3 = res.optString("title", str3);
-                String fn3 = sanitizeFilename(title3, "douyin", 50) + str2;
-                return new JSONObject().put(str, "douyin").put(url3, a2).put("title", title3).put("author", "Douyin").put("sourceUrl", url2).put("media", new JSONArray().put(new JSONObject().put("type", str6).put(str8, obj).put("url", vid).put(str5, fn3).put("previewUrl", buildProxyUrl(vid, null, null, false)).put("proxyUrl", buildProxyUrl(vid, null, fn3, true))));
+                String title3 = res.optString("title", "Douyin Video");
+                String fn3 = sanitizeFilename(title3, "douyin", 50) + ".mp4";
+                return new JSONObject().put("platform", "douyin").put("kind", "single").put("title", title3).put("author", "Douyin").put("sourceUrl", url).put("media", new JSONArray().put(new JSONObject().put("type", "video").put("label", "Video Douyin").put("url", vid).put("filename", fn3).put("previewUrl", buildProxyUrl(vid, null, null, false)).put("proxyUrl", buildProxyUrl(vid, null, fn3, true))));
             }
         }
         throw new Exception("Gagal mengambil data Douyin. Coba lagi nanti.");
     }
 
-    /* JADX WARN: Code duplicated, block: B:101:0x02a0  */
-    /* JADX WARN: Code duplicated, block: B:103:0x02c4  */
-    /* JADX WARN: Code duplicated, block: B:104:0x02c7  */
-    /* JADX WARN: Code duplicated, block: B:107:0x02dd  */
-    /* JADX WARN: Code duplicated, block: B:108:0x02e0  */
-    /* JADX WARN: Code duplicated, block: B:111:0x02e8  */
-    /* JADX WARN: Code duplicated, block: B:112:0x02eb  */
-    /* JADX WARN: Code duplicated, block: B:115:0x0342  */
-    /* JADX WARN: Code duplicated, block: B:116:0x0346  */
-    /* JADX WARN: Code duplicated, block: B:99:0x0288  */
-    /* JADX WARN: Unreachable blocks removed: 2, instructions: 4 */
     private static JSONObject fetchPinterest(String rawUrl) throws Exception {
-        String str;
-        String str2;
-        String str3;
-        JSONObject res;
-        String mUrl;
-        boolean isVid;
-        String str4;
-        Object obj;
-        String str5;
-        String str6 = "filename";
-        String fn = "https://snappin.app";
-        String str7 = "title";
         String url = extractFirstUrl(rawUrl);
         if (url.isEmpty()) {
             url = rawUrl.trim();
         }
-        String url2 = url;
         try {
-            try {
-                HttpResult page = httpGet("https://snappin.app/", defaultHeaders(null), 15000);
-                try {
-                    String csrf = regexGroup(page.body, "<meta[^>]+name=\"csrf-token\"[^>]+content=\"([^\"]+)\"", 2);
-                    StringBuilder cookie = new StringBuilder();
-                    String str8 = "proxyUrl";
-                    try {
-                        List<String> sc = page.headers.get("Set-Cookie");
-                        if (sc == null) {
-                            sc = page.headers.get("set-cookie");
-                        }
-                        if (sc != null) {
-                            for (String c : sc) {
-                                if (cookie.length() > 0) {
-                                    cookie.append("; ");
-                                }
-                                cookie.append(c.split(";")[0]);
-                                sc = sc;
-                                page = page;
-                            }
-                        }
-                        Map<String, String> h = defaultHeaders("https://snappin.app");
-                        h.put("Content-Type", "application/json");
-                        h.put("Origin", "https://snappin.app");
-                        if (csrf != null) {
-                            h.put("x-csrf-token", csrf);
-                        }
-                        if (cookie.length() > 0) {
-                            h.put("Cookie", cookie.toString());
-                        }
-                        HttpResult post = httpPost("https://snappin.app/", new JSONObject().put("url", url2).toString(), h, 20000);
-                        Matcher lm = Pattern.compile("<a[^>]+class=\"[^\"]*button[^\"]*is-success[^\"]*\"[^>]+href=\"([^\"]+)\"", 2).matcher(post.body);
-                        JSONArray media = new JSONArray();
-                        while (lm.find()) {
-                            Map<String, String> h2 = h;
-                            try {
-                                String link = lm.group(1);
-                                Matcher lm2 = lm;
-                                if (!link.startsWith("http")) {
-                                    link = fn + link;
-                                }
-                                boolean isVid2 = link.toLowerCase().contains(".mp4");
-                                String ext = isVid2 ? "mp4" : "jpg";
-                                String str9 = fn;
-                                HttpResult post2 = post;
-                                StringBuilder cookie2 = cookie;
-                                String fn2 = "pinterest_" + System.currentTimeMillis() + "_" + (media.length() + 1) + "." + ext;
-                                JSONObject jSONObject = new JSONObject();
-                                String ext2 = isVid2 ? "video" : "image";
-                                JSONObject jSONObjectPut = jSONObject.put("type", ext2).put("label", isVid2 ? "Video HD" : "Gambar " + (media.length() + 1)).put("url", link).put(str6, fn2);
-                                str6 = str6;
-                                try {
-                                    str = str8;
-                                    try {
-                                        media.put(jSONObjectPut.put("previewUrl", buildProxyUrl(link, "https://snappin.app/", null, false)).put(str, buildProxyUrl(link, "https://snappin.app/", fn2, true)));
-                                        str8 = str;
-                                        h = h2;
-                                        lm = lm2;
-                                        fn = str9;
-                                        cookie = cookie2;
-                                        post = post2;
-                                        str6 = str6;
-                                    } catch (Exception e) {
-                                        str7 = "title";
-                                        str2 = "platform";
-                                        str3 = "pinterest";
-                                        JSONObject bj = btchGet(str3, url2);
-                                        res = bj.optJSONObject("result");
-                                        if (res != null) {
-                                            mUrl = res.optString("url", res.optString("video", res.optString("image", "")));
-                                            if (!mUrl.isEmpty()) {
-                                                isVid = mUrl.toLowerCase().contains(".mp4");
-                                                StringBuilder sbAppend = new StringBuilder().append("pinterest_").append(System.currentTimeMillis()).append(".");
-                                                if (isVid) {
-                                                    str4 = "mp4";
-                                                } else {
-                                                    str4 = "jpg";
-                                                }
-                                                String fn3 = sbAppend.append(str4).toString();
-                                                JSONArray jSONArray = new JSONArray();
-                                                JSONObject jSONObject2 = new JSONObject();
-                                                if (isVid) {
-                                                    obj = "video";
-                                                } else {
-                                                    obj = "image";
-                                                }
-                                                JSONObject jSONObjectPut2 = jSONObject2.put("type", obj);
-                                                if (isVid) {
-                                                    str5 = "Video";
-                                                } else {
-                                                    str5 = "Gambar";
-                                                }
-                                                return new JSONObject().put(str2, str3).put("kind", "single").put(str7, res.optString(str7, "Pinterest Pin")).put("author", "Pinterest").put("sourceUrl", url2).put("media", jSONArray.put(jSONObjectPut2.put("label", str5).put("url", mUrl).put(str6, fn3).put("previewUrl", buildProxyUrl(mUrl, null, null, false)).put(str, buildProxyUrl(mUrl, null, fn3, true))));
-                                            }
-                                        }
-                                        throw new Exception("Gagal mengambil media Pinterest. Pastikan link pin valid dan publik.");
-                                    }
-                                } catch (Exception e2) {
-                                    str = str8;
-                                    str7 = "title";
-                                    str2 = "platform";
-                                    str3 = "pinterest";
-                                    JSONObject bj2 = btchGet(str3, url2);
-                                    res = bj2.optJSONObject("result");
-                                    if (res != null) {
-                                        mUrl = res.optString("url", res.optString("video", res.optString("image", "")));
-                                        if (!mUrl.isEmpty()) {
-                                            isVid = mUrl.toLowerCase().contains(".mp4");
-                                            StringBuilder sbAppend2 = new StringBuilder().append("pinterest_").append(System.currentTimeMillis()).append(".");
-                                            if (isVid) {
-                                                str4 = "mp4";
-                                            } else {
-                                                str4 = "jpg";
-                                            }
-                                            String fn4 = sbAppend2.append(str4).toString();
-                                            JSONArray jSONArray2 = new JSONArray();
-                                            JSONObject jSONObject3 = new JSONObject();
-                                            if (isVid) {
-                                                obj = "video";
-                                            } else {
-                                                obj = "image";
-                                            }
-                                            JSONObject jSONObjectPut3 = jSONObject3.put("type", obj);
-                                            if (isVid) {
-                                                str5 = "Video";
-                                            } else {
-                                                str5 = "Gambar";
-                                            }
-                                            return new JSONObject().put(str2, str3).put("kind", "single").put(str7, res.optString(str7, "Pinterest Pin")).put("author", "Pinterest").put("sourceUrl", url2).put("media", jSONArray2.put(jSONObjectPut3.put("label", str5).put("url", mUrl).put(str6, fn4).put("previewUrl", buildProxyUrl(mUrl, null, null, false)).put(str, buildProxyUrl(mUrl, null, fn4, true))));
-                                        }
-                                    }
-                                    throw new Exception("Gagal mengambil media Pinterest. Pastikan link pin valid dan publik.");
-                                }
-                            } catch (Exception e3) {
-                                str6 = str6;
-                            }
-                        }
-                        str6 = str6;
-                        str = str8;
-                        if (media.length() > 0) {
-                            str2 = "platform";
-                            str3 = "pinterest";
-                            try {
-                                str7 = "title";
-                                try {
-                                    return new JSONObject().put(str2, str3).put("kind", media.length() > 1 ? "gallery" : "single").put(str7, "Pinterest Pin").put("author", "Pinterest").put("sourceUrl", url2).put("media", media);
-                                } catch (Exception e4) {
-                                }
-                            } catch (Exception e5) {
-                                str7 = "title";
-                            }
-                        } else {
-                            str7 = "title";
-                            str2 = "platform";
-                            str3 = "pinterest";
-                        }
-                    } catch (Exception e6) {
-                        str6 = str6;
-                        str7 = "title";
-                        str2 = "platform";
-                        str3 = "pinterest";
-                        str = str8;
-                    }
-                } catch (Exception e7) {
-                    str6 = "filename";
-                    str7 = "title";
-                    str3 = "pinterest";
-                    str = "proxyUrl";
-                    str2 = "platform";
-                }
-            } catch (Exception e8) {
-                str7 = "title";
-                str = "proxyUrl";
-                str2 = "platform";
-                str3 = "pinterest";
+            HttpResult page = httpGet("https://snappin.app/", defaultHeaders(null), 15000);
+            String csrf = regexGroup(page.body, "<meta[^>]+name=\"csrf-token\"[^>]+content=\"([^\"]+)\"", 2);
+            StringBuilder cookie = new StringBuilder();
+            List<String> sc = page.headers.get("Set-Cookie");
+            if (sc == null) {
+                sc = page.headers.get("set-cookie");
             }
-        } catch (Exception e9) {
+            if (sc != null) {
+                for (String c : sc) {
+                    if (cookie.length() > 0) {
+                        cookie.append("; ");
+                    }
+                    cookie.append(c.split(";")[0]);
+                }
+            }
+            Map<String, String> h = defaultHeaders("https://snappin.app");
+            h.put("Content-Type", "application/json");
+            h.put("Origin", "https://snappin.app");
+            if (csrf != null) {
+                h.put("x-csrf-token", csrf);
+            }
+            if (cookie.length() > 0) {
+                h.put("Cookie", cookie.toString());
+            }
+            HttpResult post = httpPost("https://snappin.app/", new JSONObject().put("url", url).toString(), h, 20000);
+            Matcher lm = Pattern.compile("<a[^>]+class=\"[^\"]*button[^\"]*is-success[^\"]*\"[^>]+href=\"([^\"]+)\"", 2).matcher(post.body);
+            JSONArray media = new JSONArray();
+            while (lm.find()) {
+                String link = lm.group(1);
+                if (!link.startsWith("http")) {
+                    link = "https://snappin.app" + link;
+                }
+                boolean isVid2 = link.toLowerCase().contains(".mp4");
+                String ext = isVid2 ? "mp4" : "jpg";
+                String fn2 = "pinterest_" + System.currentTimeMillis() + "_" + (media.length() + 1) + "." + ext;
+                media.put(new JSONObject().put("type", isVid2 ? "video" : "image").put("label", isVid2 ? "Video HD" : "Gambar " + (media.length() + 1)).put("url", link).put("filename", fn2).put("previewUrl", buildProxyUrl(link, "https://snappin.app/", null, false)).put("proxyUrl", buildProxyUrl(link, "https://snappin.app/", fn2, true)));
+            }
+            if (media.length() > 0) {
+                return new JSONObject().put("platform", "pinterest").put("kind", media.length() > 1 ? "gallery" : "single").put("title", "Pinterest Pin").put("author", "Pinterest").put("sourceUrl", url).put("media", media);
+            }
+        } catch (Exception ignored) {
         }
-        JSONObject bj3 = btchGet(str3, url2);
-        res = bj3.optJSONObject("result");
+        JSONObject bj = btchGet("pinterest", url);
+        JSONObject res = bj.optJSONObject("result");
         if (res != null) {
-            mUrl = res.optString("url", res.optString("video", res.optString("image", "")));
+            String mUrl = res.optString("url", res.optString("video", res.optString("image", "")));
             if (!mUrl.isEmpty()) {
-                isVid = mUrl.toLowerCase().contains(".mp4");
-                StringBuilder sbAppend3 = new StringBuilder().append("pinterest_").append(System.currentTimeMillis()).append(".");
-                if (isVid) {
-                    str4 = "mp4";
-                } else {
-                    str4 = "jpg";
-                }
-                String fn5 = sbAppend3.append(str4).toString();
-                JSONArray jSONArray3 = new JSONArray();
-                JSONObject jSONObject4 = new JSONObject();
-                if (isVid) {
-                    obj = "video";
-                } else {
-                    obj = "image";
-                }
-                JSONObject jSONObjectPut4 = jSONObject4.put("type", obj);
-                if (isVid) {
-                    str5 = "Video";
-                } else {
-                    str5 = "Gambar";
-                }
-                return new JSONObject().put(str2, str3).put("kind", "single").put(str7, res.optString(str7, "Pinterest Pin")).put("author", "Pinterest").put("sourceUrl", url2).put("media", jSONArray3.put(jSONObjectPut4.put("label", str5).put("url", mUrl).put(str6, fn5).put("previewUrl", buildProxyUrl(mUrl, null, null, false)).put(str, buildProxyUrl(mUrl, null, fn5, true))));
+                boolean isVid = mUrl.toLowerCase().contains(".mp4");
+                String fn5 = "pinterest_" + System.currentTimeMillis() + "." + (isVid ? "mp4" : "jpg");
+                return new JSONObject().put("platform", "pinterest").put("kind", "single").put("title", res.optString("title", "Pinterest Pin")).put("author", "Pinterest").put("sourceUrl", url).put("media", new JSONArray().put(new JSONObject().put("type", isVid ? "video" : "image").put("label", isVid ? "Video" : "Gambar").put("url", mUrl).put("filename", fn5).put("previewUrl", buildProxyUrl(mUrl, null, null, false)).put("proxyUrl", buildProxyUrl(mUrl, null, fn5, true))));
             }
         }
         throw new Exception("Gagal mengambil media Pinterest. Pastikan link pin valid dan publik.");
     }
 
-    /* JADX WARN: Code duplicated, block: B:101:0x0322  */
-    /* JADX WARN: Code duplicated, block: B:126:0x00c2 A[EXC_TOP_SPLITTER, SYNTHETIC] */
-    /* JADX WARN: Code duplicated, block: B:129:0x0168 A[SYNTHETIC] */
-    /* JADX WARN: Code duplicated, block: B:130:0x0167 A[SYNTHETIC] */
-    /* JADX WARN: Code duplicated, block: B:29:0x00c8 A[Catch: Exception -> 0x0122, TRY_LEAVE, TryCatch #12 {Exception -> 0x0122, blocks: (B:27:0x00c2, B:29:0x00c8), top: B:126:0x00c2 }] */
-    /* JADX WARN: Code duplicated, block: B:40:0x0137  */
-    /* JADX WARN: Code duplicated, block: B:44:0x0154  */
-    /* JADX WARN: Code duplicated, block: B:55:0x01f2 A[Catch: Exception -> 0x0257, TRY_LEAVE, TryCatch #0 {Exception -> 0x0257, blocks: (B:53:0x01ec, B:55:0x01f2, B:41:0x0143, B:42:0x014e), top: B:103:0x0143 }] */
-    /* JADX WARN: Code duplicated, block: B:60:0x0204  */
-    /* JADX WARN: Code duplicated, block: B:64:0x020a  */
-    /* JADX WARN: Code duplicated, block: B:70:0x021c  */
-    /* JADX WARN: Code duplicated, block: B:71:0x021f  */
-    /* JADX WARN: Code duplicated, block: B:87:0x024a  */
-    /* JADX WARN: Code duplicated, block: B:99:0x029a  */
-    /* JADX WARN: Unreachable blocks removed: 1, instructions: 1 */
     private static JSONObject fetchXiaohongshu(String rawUrl) throws Exception {
-        String title;
-        Object obj;
-        String str;
-        String str2;
-        String videoUrl;
-        String str3;
-        String str4;
-        JSONObject bj;
-        String str5;
-        String vid;
-        String strTrim;
-        String nickname;
-        String videoUrl2;
-        String safeBase;
-        JSONArray media;
-        Object obj2;
-        JSONArray media2;
-        String str6;
-        String str7;
-        Matcher im;
-        String img;
-        String str8 = "Video RedNote";
-        String str9 = "video";
         String url = extractFirstUrl(rawUrl);
         if (url.isEmpty()) {
             url = rawUrl.trim();
         }
-        String url2 = url;
         try {
-            HttpResult r = httpGet(url2, defaultHeaders(null), 20000);
+            HttpResult r = httpGet(url, defaultHeaders(null), 20000);
             String html = r.body;
             String title2 = regexGroup(html, "<title>(.*?)</title>", 34);
-            if (title2 != null) {
-                try {
-                    strTrim = htmlDecode(title2).trim();
-                } catch (Exception e) {
-                    title = url2;
-                    str9 = "video";
-                    obj = "xiaohongshu";
-                    str8 = "Video RedNote";
-                    str = ".mp4";
-                    str2 = "rednote";
-                    videoUrl = "author";
-                    str3 = "title";
-                    str4 = "kind";
-                }
+            String title3 = title2 != null ? htmlDecode(title2).trim() : "Xiaohongshu Note";
+            String nickname = regexGroup(html, "<meta\\s+name=\"og:title\"\\s+content=\"(.*?)\"", 2);
+            if (nickname != null && nickname.contains(" - ")) {
+                nickname = nickname.split(" - ")[0];
+            }
+            String videoUrl2 = regexGroup(html, "<meta\\s+name=\"og:video\"\\s+content=\"(.*?)\"", 2);
+            String safeBase = sanitizeFilename(title3, "rednote", 45);
+            JSONArray media = new JSONArray();
+            if (videoUrl2 != null && !videoUrl2.isEmpty()) {
+                videoUrl2 = htmlDecode(videoUrl2);
+                String fn2 = safeBase + ".mp4";
+                media.put(new JSONObject().put("type", "video").put("label", "Video RedNote").put("url", videoUrl2).put("filename", fn2).put("previewUrl", buildProxyUrl(videoUrl2, "https://www.xiaohongshu.com/", null, false)).put("proxyUrl", buildProxyUrl(videoUrl2, "https://www.xiaohongshu.com/", fn2, true)));
             } else {
-                strTrim = "Xiaohongshu Note";
-            }
-            String title3 = strTrim;
-            try {
-                String nickname2 = regexGroup(html, "<meta\\s+name=\"og:title\"\\s+content=\"(.*?)\"", 2);
-                if (nickname2 != null) {
-                    try {
-                        if (nickname2.contains(" - ")) {
-                            nickname2 = nickname2.split(" - ")[0];
-                        }
-                        nickname = nickname2;
-                        videoUrl2 = regexGroup(html, "<meta\\s+name=\"og:video\"\\s+content=\"(.*?)\"", 2);
-                        safeBase = sanitizeFilename(title3, "rednote", 45);
-                        media = new JSONArray();
-                        str2 = "rednote";
-                        try {
-                            if (videoUrl2 != null) {
-                                try {
-                                    if (videoUrl2.isEmpty()) {
-                                        str9 = "video";
-                                        obj2 = "xiaohongshu";
-                                        str8 = "Video RedNote";
-                                        str = ".mp4";
-                                        media2 = media;
-                                        try {
-                                            im = Pattern.compile("<meta\\s+name=\"og:image\"\\s+content=\"(.*?)\"", 2).matcher(html);
-                                            while (im.find()) {
-                                                img = htmlDecode(im.group(1).trim());
-                                                if (img.isEmpty()) {
-                                                    String fn = safeBase + "_" + (media2.length() + 1) + ".jpg";
-                                                    Matcher im2 = im;
-                                                    String videoUrl3 = videoUrl2;
-                                                    String html2 = html;
-                                                    media2.put(new JSONObject().put("type", "image").put("label", "Foto " + (media2.length() + 1)).put("url", img).put("filename", fn).put("previewUrl", buildProxyUrl(img, "https://www.xiaohongshu.com/", null, false)).put("proxyUrl", buildProxyUrl(img, "https://www.xiaohongshu.com/", fn, true)));
-                                                    im = im2;
-                                                    videoUrl2 = videoUrl3;
-                                                    html = html2;
-                                                }
-                                            }
-                                        } catch (Exception e2) {
-                                            videoUrl = "author";
-                                            str3 = "title";
-                                            str4 = "kind";
-                                            title = url2;
-                                            obj = obj2;
-                                        }
-                                    } else {
-                                        videoUrl2 = htmlDecode(videoUrl2);
-                                        String fn2 = safeBase + ".mp4";
-                                        str = ".mp4";
-                                        try {
-                                            str9 = "video";
-                                            obj2 = "xiaohongshu";
-                                            str8 = "Video RedNote";
-                                            media2 = media;
-                                            media2.put(new JSONObject().put("type", "video").put("label", "Video RedNote").put("url", videoUrl2).put("filename", fn2).put("previewUrl", buildProxyUrl(videoUrl2, "https://www.xiaohongshu.com/", null, false)).put("proxyUrl", buildProxyUrl(videoUrl2, "https://www.xiaohongshu.com/", fn2, true)));
-                                        } catch (Exception e3) {
-                                            videoUrl = "author";
-                                            str3 = "title";
-                                            str4 = "kind";
-                                            title = url2;
-                                            obj = "xiaohongshu";
-                                        }
-                                    }
-                                    if (media2.length() > 0) {
-                                        obj = obj2;
-                                        try {
-                                            JSONObject jSONObjectPut = new JSONObject().put("platform", obj);
-                                            if (media2.length() > 1) {
-                                                str6 = "gallery";
-                                            } else {
-                                                str6 = "single";
-                                            }
-                                            str4 = "kind";
-                                            try {
-                                                str3 = "title";
-                                                try {
-                                                    JSONObject jSONObjectPut2 = jSONObjectPut.put(str4, str6).put(str3, title3);
-                                                    if (nickname != null) {
-                                                        str7 = nickname;
-                                                    } else {
-                                                        str7 = "RedNote";
-                                                    }
-                                                    videoUrl = "author";
-                                                    try {
-                                                        title = url2;
-                                                        try {
-                                                            return jSONObjectPut2.put(videoUrl, str7).put("sourceUrl", title).put("media", media2);
-                                                        } catch (Exception e4) {
-                                                        }
-                                                    } catch (Exception e5) {
-                                                        title = url2;
-                                                    }
-                                                } catch (Exception e6) {
-                                                    videoUrl = "author";
-                                                }
-                                            } catch (Exception e7) {
-                                                videoUrl = "author";
-                                                str3 = "title";
-                                            }
-                                        } catch (Exception e8) {
-                                            videoUrl = "author";
-                                            str3 = "title";
-                                            str4 = "kind";
-                                            title = url2;
-                                            bj = btchGet(str2, title);
-                                            str5 = str9;
-                                            vid = bj.optString(str5);
-                                            if (!vid.isEmpty()) {
-                                                throw new Exception("Media tidak ditemukan di link Xiaohongshu / RedNote tersebut.");
-                                            }
-                                            String url3 = title;
-                                            String str10 = str4;
-                                            String str11 = str3;
-                                            String fn3 = "rednote_" + System.currentTimeMillis() + str;
-                                            return new JSONObject().put("platform", obj).put(str10, "single").put(str11, bj.optString(str11, "RedNote Video")).put(videoUrl, "RedNote").put("sourceUrl", url3).put("media", new JSONArray().put(new JSONObject().put("type", str5).put("label", str8).put("url", vid).put("filename", fn3).put("previewUrl", buildProxyUrl(vid, null, null, false)).put("proxyUrl", buildProxyUrl(vid, null, fn3, true))));
-                                        }
-                                    } else {
-                                        str3 = "title";
-                                        str4 = "kind";
-                                        title = url2;
-                                        obj = obj2;
-                                        videoUrl = "author";
-                                    }
-                                } catch (Exception e9) {
-                                    str = ".mp4";
-                                }
-                            } else {
-                                str9 = "video";
-                                obj2 = "xiaohongshu";
-                                str8 = "Video RedNote";
-                                str = ".mp4";
-                                media2 = media;
-                                im = Pattern.compile("<meta\\s+name=\"og:image\"\\s+content=\"(.*?)\"", 2).matcher(html);
-                                while (im.find()) {
-                                    img = htmlDecode(im.group(1).trim());
-                                    if (img.isEmpty()) {
-                                        String fn4 = safeBase + "_" + (media2.length() + 1) + ".jpg";
-                                        Matcher im3 = im;
-                                        String videoUrl4 = videoUrl2;
-                                        String html3 = html;
-                                        media2.put(new JSONObject().put("type", "image").put("label", "Foto " + (media2.length() + 1)).put("url", img).put("filename", fn4).put("previewUrl", buildProxyUrl(img, "https://www.xiaohongshu.com/", null, false)).put("proxyUrl", buildProxyUrl(img, "https://www.xiaohongshu.com/", fn4, true)));
-                                        im = im3;
-                                        videoUrl2 = videoUrl4;
-                                        html = html3;
-                                    }
-                                }
-                                if (media2.length() > 0) {
-                                    obj = obj2;
-                                    JSONObject jSONObjectPut3 = new JSONObject().put("platform", obj);
-                                    if (media2.length() > 1) {
-                                        str6 = "gallery";
-                                    } else {
-                                        str6 = "single";
-                                    }
-                                    str4 = "kind";
-                                    str3 = "title";
-                                    JSONObject jSONObjectPut4 = jSONObjectPut3.put(str4, str6).put(str3, title3);
-                                    if (nickname != null) {
-                                        str7 = nickname;
-                                    } else {
-                                        str7 = "RedNote";
-                                    }
-                                    videoUrl = "author";
-                                    title = url2;
-                                    return jSONObjectPut4.put(videoUrl, str7).put("sourceUrl", title).put("media", media2);
-                                }
-                                str3 = "title";
-                                str4 = "kind";
-                                title = url2;
-                                obj = obj2;
-                                videoUrl = "author";
-                            }
-                        } catch (Exception e10) {
-                        }
-                    } catch (Exception e11) {
-                        str9 = "video";
-                        obj = "xiaohongshu";
-                        str8 = "Video RedNote";
-                        str = ".mp4";
-                        str2 = "rednote";
-                        videoUrl = "author";
-                        str3 = "title";
-                        str4 = "kind";
-                        title = url2;
-                    }
-                } else {
-                    nickname = nickname2;
-                    videoUrl2 = regexGroup(html, "<meta\\s+name=\"og:video\"\\s+content=\"(.*?)\"", 2);
-                    safeBase = sanitizeFilename(title3, "rednote", 45);
-                    media = new JSONArray();
-                    str2 = "rednote";
-                    if (videoUrl2 != null) {
-                        if (videoUrl2.isEmpty()) {
-                            videoUrl2 = htmlDecode(videoUrl2);
-                            String fn5 = safeBase + ".mp4";
-                            str = ".mp4";
-                            str9 = "video";
-                            obj2 = "xiaohongshu";
-                            str8 = "Video RedNote";
-                            media2 = media;
-                            media2.put(new JSONObject().put("type", "video").put("label", "Video RedNote").put("url", videoUrl2).put("filename", fn5).put("previewUrl", buildProxyUrl(videoUrl2, "https://www.xiaohongshu.com/", null, false)).put("proxyUrl", buildProxyUrl(videoUrl2, "https://www.xiaohongshu.com/", fn5, true)));
-                        } else {
-                            str9 = "video";
-                            obj2 = "xiaohongshu";
-                            str8 = "Video RedNote";
-                            str = ".mp4";
-                            media2 = media;
-                            im = Pattern.compile("<meta\\s+name=\"og:image\"\\s+content=\"(.*?)\"", 2).matcher(html);
-                            while (im.find()) {
-                                img = htmlDecode(im.group(1).trim());
-                                if (img.isEmpty()) {
-                                    String fn6 = safeBase + "_" + (media2.length() + 1) + ".jpg";
-                                    Matcher im4 = im;
-                                    String videoUrl5 = videoUrl2;
-                                    String html4 = html;
-                                    media2.put(new JSONObject().put("type", "image").put("label", "Foto " + (media2.length() + 1)).put("url", img).put("filename", fn6).put("previewUrl", buildProxyUrl(img, "https://www.xiaohongshu.com/", null, false)).put("proxyUrl", buildProxyUrl(img, "https://www.xiaohongshu.com/", fn6, true)));
-                                    im = im4;
-                                    videoUrl2 = videoUrl5;
-                                    html = html4;
-                                }
-                            }
-                        }
-                        if (media2.length() > 0) {
-                            obj = obj2;
-                            JSONObject jSONObjectPut5 = new JSONObject().put("platform", obj);
-                            if (media2.length() > 1) {
-                                str6 = "gallery";
-                            } else {
-                                str6 = "single";
-                            }
-                            str4 = "kind";
-                            str3 = "title";
-                            JSONObject jSONObjectPut6 = jSONObjectPut5.put(str4, str6).put(str3, title3);
-                            if (nickname != null) {
-                                str7 = nickname;
-                            } else {
-                                str7 = "RedNote";
-                            }
-                            videoUrl = "author";
-                            title = url2;
-                            return jSONObjectPut6.put(videoUrl, str7).put("sourceUrl", title).put("media", media2);
-                        }
-                        str3 = "title";
-                        str4 = "kind";
-                        title = url2;
-                        obj = obj2;
-                        videoUrl = "author";
-                    } else {
-                        str9 = "video";
-                        obj2 = "xiaohongshu";
-                        str8 = "Video RedNote";
-                        str = ".mp4";
-                        media2 = media;
-                        im = Pattern.compile("<meta\\s+name=\"og:image\"\\s+content=\"(.*?)\"", 2).matcher(html);
-                        while (im.find()) {
-                            img = htmlDecode(im.group(1).trim());
-                            if (img.isEmpty()) {
-                                String fn7 = safeBase + "_" + (media2.length() + 1) + ".jpg";
-                                Matcher im5 = im;
-                                String videoUrl6 = videoUrl2;
-                                String html5 = html;
-                                media2.put(new JSONObject().put("type", "image").put("label", "Foto " + (media2.length() + 1)).put("url", img).put("filename", fn7).put("previewUrl", buildProxyUrl(img, "https://www.xiaohongshu.com/", null, false)).put("proxyUrl", buildProxyUrl(img, "https://www.xiaohongshu.com/", fn7, true)));
-                                im = im5;
-                                videoUrl2 = videoUrl6;
-                                html = html5;
-                            }
-                        }
-                        if (media2.length() > 0) {
-                            obj = obj2;
-                            JSONObject jSONObjectPut7 = new JSONObject().put("platform", obj);
-                            if (media2.length() > 1) {
-                                str6 = "gallery";
-                            } else {
-                                str6 = "single";
-                            }
-                            str4 = "kind";
-                            str3 = "title";
-                            JSONObject jSONObjectPut8 = jSONObjectPut7.put(str4, str6).put(str3, title3);
-                            if (nickname != null) {
-                                str7 = nickname;
-                            } else {
-                                str7 = "RedNote";
-                            }
-                            videoUrl = "author";
-                            title = url2;
-                            return jSONObjectPut8.put(videoUrl, str7).put("sourceUrl", title).put("media", media2);
-                        }
-                        str3 = "title";
-                        str4 = "kind";
-                        title = url2;
-                        obj = obj2;
-                        videoUrl = "author";
+                Matcher im = Pattern.compile("<meta\\s+name=\"og:image\"\\s+content=\"(.*?)\"", 2).matcher(html);
+                while (im.find()) {
+                    String img = htmlDecode(im.group(1).trim());
+                    if (!img.isEmpty()) {
+                        String fn = safeBase + "_" + (media.length() + 1) + ".jpg";
+                        media.put(new JSONObject().put("type", "image").put("label", "Foto " + (media.length() + 1)).put("url", img).put("filename", fn).put("previewUrl", buildProxyUrl(img, "https://www.xiaohongshu.com/", null, false)).put("proxyUrl", buildProxyUrl(img, "https://www.xiaohongshu.com/", fn, true)));
                     }
                 }
-            } catch (Exception e12) {
-                str9 = "video";
-                obj = "xiaohongshu";
-                str8 = "Video RedNote";
-                str = ".mp4";
-                str2 = "rednote";
             }
-        } catch (Exception e13) {
-            title = url2;
-            str9 = "video";
-            obj = "xiaohongshu";
-            str8 = "Video RedNote";
-            str = ".mp4";
-            str2 = "rednote";
-            videoUrl = "author";
-            str3 = "title";
-            str4 = "kind";
+            if (media.length() > 0) {
+                return new JSONObject().put("platform", "xiaohongshu").put("kind", media.length() > 1 ? "gallery" : "single").put("title", title3).put("author", nickname != null ? nickname : "RedNote").put("sourceUrl", url).put("media", media);
+            }
+        } catch (Exception ignored) {
         }
-        bj = btchGet(str2, title);
-        str5 = str9;
-        vid = bj.optString(str5);
-        if (!vid.isEmpty()) {
+        JSONObject bj = btchGet("rednote", url);
+        String vid = bj.optString("video");
+        if (vid.isEmpty()) {
             throw new Exception("Media tidak ditemukan di link Xiaohongshu / RedNote tersebut.");
         }
-        String url4 = title;
-        String str12 = str4;
-        String str13 = str3;
-        String fn8 = "rednote_" + System.currentTimeMillis() + str;
-        return new JSONObject().put("platform", obj).put(str12, "single").put(str13, bj.optString(str13, "RedNote Video")).put(videoUrl, "RedNote").put("sourceUrl", url4).put("media", new JSONArray().put(new JSONObject().put("type", str5).put("label", str8).put("url", vid).put("filename", fn8).put("previewUrl", buildProxyUrl(vid, null, null, false)).put("proxyUrl", buildProxyUrl(vid, null, fn8, true))));
+        String fn8 = "rednote_" + System.currentTimeMillis() + ".mp4";
+        return new JSONObject().put("platform", "xiaohongshu").put("kind", "single").put("title", bj.optString("title", "RedNote Video")).put("author", "RedNote").put("sourceUrl", url).put("media", new JSONArray().put(new JSONObject().put("type", "video").put("label", "Video RedNote").put("url", vid).put("filename", fn8).put("previewUrl", buildProxyUrl(vid, null, null, false)).put("proxyUrl", buildProxyUrl(vid, null, fn8, true))));
     }
 
     private static String getScClientId(boolean force) throws Exception {
@@ -2691,7 +1601,6 @@ public class ShadowApi {
         JSONObject d = parseJsonSafe(dlRes.body);
         String dl2 = d.optString("url", d.optString("download", d.optString("downloadUrl", d.optString("audio", ""))));
         if (dl2.isEmpty() && d.optJSONObject("result") != null) {
-            url = url;
             dl = d.optJSONObject("result").optString("url", d.optJSONObject("result").optString("download", ""));
         } else {
             dl = dl2;
@@ -2734,146 +1643,64 @@ public class ShadowApi {
         return new JSONObject().put("platform", "spotify").put("kind", "search").put("query", query).put("items", items);
     }
 
-    /* JADX WARN: Code duplicated, block: B:75:0x0193  */
-    /* JADX WARN: Code duplicated, block: B:78:0x01a8  */
-    /* JADX WARN: Code duplicated, block: B:80:0x0212  */
     private static JSONObject fetchMediaFire(String rawUrl) throws Exception {
-        String str;
-        String str2;
-        JSONObject bj;
-        JSONObject res;
-        String dl;
-        String str3 = "size";
-        String str4 = "name";
         String url = extractFirstUrl(rawUrl);
         if (url.isEmpty()) {
             url = rawUrl.trim();
         }
-        String str5 = "media";
-        String url2 = url;
-        String url3 = "proxyUrl";
         try {
-            HttpResult r = httpGet(url2, defaultHeaders("https://www.mediafire.com/"), 20000);
+            HttpResult r = httpGet(url, defaultHeaders("https://www.mediafire.com/"), 20000);
             String html = r.body;
-            try {
-                String dl2 = regexGroup(html, "id=\"download_link\"[^>]*>.*?<a[^>]+href=\"([^\"]+)\"", 34);
-                if (dl2 == null) {
-                    dl2 = regexGroup(html, "class=\"input popsok\"[^>]+href=\"([^\"]+)\"", 2);
-                }
-                if (dl2 == null || dl2.isEmpty()) {
-                    str3 = "size";
-                    str4 = "name";
-                    url3 = url3;
-                    str5 = str5;
-                    str = "directUrl";
-                    str2 = "type";
-                } else {
-                    try {
-                        String name = regexGroup(html, "class=\"dl-btn-label\"[^>]*>([^<]+)<", 2);
-                        String name2 = name != null ? name.trim() : "mediafire_file";
-                        str3 = "size";
-                        try {
-                            String size = regexGroup(html, "\\((\\d+(?:\\.\\d+)?\\s*(?:KB|MB|GB|B))\\)", 2);
-                            String ext = dl2.contains(".") ? dl2.substring(dl2.lastIndexOf(46) + 1).split("\\?")[0] : "bin";
-                            if (!name2.contains(".")) {
-                                name2 = name2 + "." + ext;
-                            }
-                            JSONObject jSONObjectPut = new JSONObject().put("platform", "mediafire").put("kind", "file").put("title", name2).put("author", "MediaFire").put("sourceUrl", url2);
-                            JSONObject jSONObjectPut2 = new JSONObject().put("name", name2);
-                            if (size == null) {
-                                size = "-";
-                            }
-                            str4 = "name";
-                            try {
-                                JSONObject jSONObjectPut3 = jSONObjectPut2.put(str3, size);
-                                str3 = str3;
-                                str2 = "type";
-                                try {
-                                    try {
-                                        str = "directUrl";
-                                        try {
-                                            url3 = url3;
-                                            try {
-                                                JSONObject jSONObjectPut4 = jSONObjectPut.put("file", jSONObjectPut3.put(str2, ext.toUpperCase()).put("ext", ext).put("directUrl", dl2).put(url3, buildProxyUrl(dl2, "https://www.mediafire.com/", name2, true)));
-                                                str5 = str5;
-                                                try {
-                                                    return jSONObjectPut4.put(str5, new JSONArray());
-                                                } catch (Exception e) {
-                                                }
-                                            } catch (Exception e2) {
-                                                str5 = str5;
-                                            }
-                                        } catch (Exception e3) {
-                                            url3 = url3;
-                                            str5 = str5;
-                                            bj = btchGet("mediafire", url2);
-                                            res = bj.optJSONObject("result");
-                                            if (res == null) {
-                                                res = bj;
-                                            }
-                                            dl = res.optString("link", res.optString("url", ""));
-                                            if (!dl.isEmpty()) {
-                                                String str6 = str5;
-                                                String name3 = res.optString("filename", res.optString("title", "mediafire_file"));
-                                                return new JSONObject().put("platform", "mediafire").put("kind", "file").put("title", name3).put("author", "MediaFire").put("sourceUrl", url2).put("file", new JSONObject().put(str4, name3).put(str3, res.optString("filesize", "-")).put(str2, res.optString("filetype", "-")).put(str, dl).put(url3, buildProxyUrl(dl, null, name3, true))).put(str6, new JSONArray());
-                                            }
-                                            throw new Exception("Link download MediaFire tidak ditemukan atau file sudah dihapus.");
-                                        }
-                                    } catch (Exception e4) {
-                                        str = "directUrl";
-                                    }
-                                } catch (Exception e5) {
-                                    url3 = url3;
-                                    str5 = str5;
-                                    str = "directUrl";
-                                }
-                            } catch (Exception e6) {
-                                str3 = str3;
-                                url3 = url3;
-                                str5 = str5;
-                                str = "directUrl";
-                                str2 = "type";
-                            }
-                        } catch (Exception e7) {
-                            str4 = "name";
-                            url3 = url3;
-                            str5 = str5;
-                            str = "directUrl";
-                            str2 = "type";
-                            bj = btchGet("mediafire", url2);
-                            res = bj.optJSONObject("result");
-                            if (res == null) {
-                                res = bj;
-                            }
-                            dl = res.optString("link", res.optString("url", ""));
-                            if (!dl.isEmpty()) {
-                                String str7 = str5;
-                                String name4 = res.optString("filename", res.optString("title", "mediafire_file"));
-                                return new JSONObject().put("platform", "mediafire").put("kind", "file").put("title", name4).put("author", "MediaFire").put("sourceUrl", url2).put("file", new JSONObject().put(str4, name4).put(str3, res.optString("filesize", "-")).put(str2, res.optString("filetype", "-")).put(str, dl).put(url3, buildProxyUrl(dl, null, name4, true))).put(str7, new JSONArray());
-                            }
-                            throw new Exception("Link download MediaFire tidak ditemukan atau file sudah dihapus.");
-                        }
-                    } catch (Exception e8) {
-                        str3 = "size";
-                    }
-                }
-            } catch (Exception e9) {
-                str = "directUrl";
-                str2 = "type";
+            String dl2 = regexGroup(html, "id=\"download_link\"[^>]*>.*?<a[^>]+href=\"([^\"]+)\"", 34);
+            if (dl2 == null) {
+                dl2 = regexGroup(html, "class=\"input popsok\"[^>]+href=\"([^\"]+)\"", 2);
             }
-        } catch (Exception e10) {
-            str = "directUrl";
+            if (dl2 != null && !dl2.isEmpty()) {
+                String name = regexGroup(html, "class=\"dl-btn-label\"[^>]*>([^<]+)<", 2);
+                String name2 = name != null ? name.trim() : "mediafire_file";
+                String size = regexGroup(html, "\\((\\d+(?:\\.\\d+)?\\s*(?:KB|MB|GB|B))\\)", 2);
+                String ext = dl2.contains(".") ? dl2.substring(dl2.lastIndexOf(46) + 1).split("\\?")[0] : "bin";
+                if (!name2.contains(".")) {
+                    name2 = name2 + "." + ext;
+                }
+                return new JSONObject()
+                        .put("platform", "mediafire")
+                        .put("kind", "file")
+                        .put("title", name2)
+                        .put("author", "MediaFire")
+                        .put("sourceUrl", url)
+                        .put("file", new JSONObject()
+                                .put("name", name2)
+                                .put("size", size != null ? size : "-")
+                                .put("type", ext.toUpperCase())
+                                .put("ext", ext)
+                                .put("directUrl", dl2)
+                                .put("proxyUrl", buildProxyUrl(dl2, "https://www.mediafire.com/", name2, true)))
+                        .put("media", new JSONArray());
+            }
+        } catch (Exception ignored) {
         }
-        bj = btchGet("mediafire", url2);
-        res = bj.optJSONObject("result");
+        JSONObject bj = btchGet("mediafire", url);
+        JSONObject res = bj.optJSONObject("result");
         if (res == null) {
             res = bj;
         }
-        dl = res.optString("link", res.optString("url", ""));
+        String dl = res.optString("link", res.optString("url", ""));
         if (!dl.isEmpty()) {
-            String str8 = str5;
             String name5 = res.optString("filename", res.optString("title", "mediafire_file"));
-            return new JSONObject().put("platform", "mediafire").put("kind", "file").put("title", name5).put("author", "MediaFire").put("sourceUrl", url2).put("file", new JSONObject().put(str4, name5).put(str3, res.optString("filesize", "-")).put(str2, res.optString("filetype", "-")).put(str, dl).put(url3, buildProxyUrl(dl, null, name5, true))).put(str8, new JSONArray());
+            return new JSONObject()
+                    .put("platform", "mediafire")
+                    .put("kind", "file")
+                    .put("title", name5)
+                    .put("author", "MediaFire")
+                    .put("sourceUrl", url)
+                    .put("file", new JSONObject()
+                            .put("name", name5)
+                            .put("size", res.optString("filesize", "-"))
+                            .put("type", res.optString("filetype", "-"))
+                            .put("directUrl", dl)
+                            .put("proxyUrl", buildProxyUrl(dl, null, name5, true)))
+                    .put("media", new JSONArray());
         }
         throw new Exception("Link download MediaFire tidak ditemukan atau file sudah dihapus.");
     }
@@ -2991,20 +1818,13 @@ public class ShadowApi {
                 }
             }
         }
-        int i2 = out.length();
-        if (i2 == 0) {
+        if (out.length() == 0) {
             throw new Exception("Gagal mengambil video Likee. Coba link lain.");
         }
         return new JSONObject().put("platform", "likee").put("kind", "single").put("title", j.optString("title", "Likee Video")).put("author", "Likee").put("sourceUrl", url).put("media", out);
     }
 
     private static JSONObject btchGet(String endpoint, String url) throws Exception {
-        // PATCH: pesan error sebelumnya cuma "HTTP 000"/"HTTP 5xx" tanpa konteks, jadi kalau
-        // backend1.tioo.eu.org mati, 8 platform (youtube-fallback, twitter, douyin,
-        // mediafire, capcut, cocofun, snackvideo, likee) semuanya gagal dengan pesan yang
-        // sama-sama tidak jelas. Sekarang pesannya menyebut endpoint spesifik + 1 retry
-        // ringan untuk timeout/5xx sesaat, supaya kalau memang backend-nya down kamu (atau
-        // user) langsung tahu dari pesan errornya, bukan cuma "server sibuk" generik.
         Exception last = null;
         for (int attempt = 1; attempt <= 2; attempt++) {
             try {
