@@ -1,0 +1,62 @@
+{
+  "app/build.gradle.kts": {
+    "mtime": 1798325945.2594402,
+    "seen": 1798367000.9630735,
+    "ast_hash": "6ca72a55e25f3860a6b4300722ed38be",
+    "semantic_hash": "6ca72a55e25f3860a6b4300722ed38be"
+  },
+  "app/src/main/assets/www/css/styles.css": {
+    "mtime": 1798346394.0097299,
+    "seen": 1798367000.9630792,
+    "ast_hash": "18079563d4fab60a7c48b59031eea70c",
+    "semantic_hash": "18079563d4fab60a7c48b59031eea70c"
+  },
+  "app/src/main/assets/www/js/app.js": {
+    "mtime": 1798325873.4575346,
+    "seen": 1798367000.963082,
+    "ast_hash": "7bc8c6ed5c63f3f5d7214fc6bffa0b1c",
+    "semantic_hash": "7bc8c6ed5c63f3f5d7214fc6bffa0b1c"
+  },
+  "app/src/main/assets/www/js/native-bridge.js": {
+    "mtime": 1798325873.4577575,
+    "seen": 1798367000.9630833,
+    "ast_hash": "0c7835c079c519a9dba1926f2df585b5",
+    "semantic_hash": "0c7835c079c519a9dba1926f2df585b5"
+  },
+  "app/src/main/assets/www/js/tools.js": {
+    "mtime": 1798325873.457801,
+    "seen": 1798367000.9630845,
+    "ast_hash": "e823caff1a823e97083e00ef1560a8e9",
+    "semantic_hash": "e823caff1a823e97083e00ef1560a8e9"
+  },
+  "app/src/main/java/com/shadowtools/app/MainActivity.java": {
+    "mtime": 1798326016.5394444,
+    "seen": 1798367000.963086,
+    "ast_hash": "0eb617f7961bf510c8392be0716084b7",
+    "semantic_hash": "0eb617f7961bf510c8392be0716084b7"
+  },
+  "app/src/main/java/com/shadowtools/app/ShadowApi.java": {
+    "mtime": 1798346105.8937128,
+    "seen": 1798367000.9630868,
+    "ast_hash": "a58460bbf7cc92dc94f0469f892fe2a0",
+    "semantic_hash": "a58460bbf7cc92dc94f0469f892fe2a0"
+  },
+  "build.gradle.kts": {
+    "mtime": 1798325901.7714376,
+    "seen": 1798367000.9630878,
+    "ast_hash": "2c5348595b1aa65a95cbfa22f869d9ea",
+    "semantic_hash": "2c5348595b1aa65a95cbfa22f869d9ea"
+  },
+  "settings.gradle.kts": {
+    "mtime": 1798325900.3154376,
+    "seen": 1798367000.963089,
+    "ast_hash": "481311a89a836fc6e3d76c433d2b206d",
+    "semantic_hash": "481311a89a836fc6e3d76c433d2b206d"
+  },
+  "app/src/main/assets/www/index.html": {
+    "mtime": 1798346388.9537294,
+    "seen": 1798367000.96309,
+    "ast_hash": "9ba87ecf18e3e2532e046c15fbefaf3d",
+    "semantic_hash": "9ba87ecf18e3e2532e046c15fbefaf3d"
+  }
+}
