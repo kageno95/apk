@@ -50,6 +50,14 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/Shadowv2.apk
           unzip -t dist/Shadowv2.apk
 
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shadowv2-APK
+          path: dist/Shadowv2.apk
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Emulator launch smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -67,14 +75,6 @@ jobs:
               cat shadowv2-crash.log
               exit 1
             fi
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Shadowv2-APK
-          path: dist/Shadowv2.apk
-          if-no-files-found: error
-          retention-days: 30
 
       - name: Publish GitHub release
         if: github.event_name != 'pull_request'
