@@ -6,6 +6,11 @@ on:
     paths:
       - "Shadowv2/**"
       - ".github/workflows/shadowv2.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "Shadowv2/**"
+      - ".github/workflows/shadowv2.yml"
   workflow_dispatch:
 
 permissions:
@@ -68,6 +73,7 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub release
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: shadowv2-build-${{ github.run_number }}
