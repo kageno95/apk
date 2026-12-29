@@ -2,16 +2,17 @@
 
 Android WebView application for the current ShadowTools web app.
 
-## Main sections
-- Beranda
+## Main categories
 - TikTok
 - YouTube (MP4, MP3, and playlist tools)
 - Kompres Video
+- QRIS Generator
 
-The Android app loads the deployed web app at https://tools.kagenou95.qzz.io/. The web app remains the source of truth for downloader behavior and UI. This Android project is a fresh, minimal WebView shell; it does not reuse the legacy Shadow Tools Android implementation.
+Beranda is the landing page. The Android app loads the deployed web app at https://tools.kagenou95.qzz.io/. The web app remains the source of truth for the interface and tool behavior. This is a fresh Android project with a minimal WebView shell; it does not reuse the legacy Shadow Tools Android implementation.
 
 ## Build
-Push to the `shadowv2` branch or run **Build Shadowv2 APK** from GitHub Actions. The workflow builds, verifies the APK package/signature, launches it on an Android emulator, then uploads and publishes the APK.
+The `shadowv2` branch contains the new app. GitHub Actions builds and verifies the APK, then runs an Android emulator launch smoke test before uploading the APK artifact.
 
 Package: `com.kageno95.shadowv2`
+App name: `Shadowv2`
 Version: `2.0.0`
