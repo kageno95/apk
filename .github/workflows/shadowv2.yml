@@ -79,3 +79,5 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 # Build workflow version: 2.0.0
+
+# Trigger build after registering workflow on default branch.
