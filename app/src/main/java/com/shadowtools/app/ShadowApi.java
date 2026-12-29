@@ -901,113 +901,72 @@ public class ShadowApi {
     }
 
     private static JSONObject fetchInstagram(String rawInput, String mode) throws Exception {
-        JSONArray list;
-        String body;
-        String str;
-        boolean isVid;
-        String str2;
-        Object objValueOf;
         String input = rawInput.trim();
         if (!input.toLowerCase().contains("instagram.com")) {
             throw new Exception("Mode lookup username (@" + input.replaceFirst("^@", "") + ", mode: " + mode + ") membutuhkan modul JHICog eksternal. Gunakan URL langsung post/reel/story Instagram.");
         }
+
         String url = extractFirstUrl(input);
-        if (url.isEmpty()) {
-            url = input;
-        }
-        HttpResult r = httpGet("https://backend1.tioo.eu.org/igdl?url=" + enc(url), btchHeaders(), 30000);
-        String body2 = r.body.trim();
-        if (body2.startsWith("[")) {
-            list = new JSONArray(body2);
+        if (url.isEmpty()) url = input;
+
+        HttpResult response = httpGet("https://backend1.tioo.eu.org/igdl?url=" + enc(url), btchHeaders(), 30000);
+        String raw = response.body == null ? "" : response.body.trim();
+        JSONArray list;
+        if (raw.startsWith("[")) {
+            list = new JSONArray(raw);
         } else {
-            JSONObject obj = parseJsonSafe(body2);
-            JSONArray list2 = obj.optJSONArray("result");
-            if (list2 == null) {
-                list2 = obj.optJSONArray("data");
-            }
-            list = list2;
+            JSONObject result = parseJsonSafe(raw);
+            list = result.optJSONArray("result");
+            if (list == null) list = result.optJSONArray("data");
         }
+
         if (list == null || list.length() == 0) {
             throw new Exception("Media Instagram tidak ditemukan. Pastikan postingan bersifat publik.");
         }
+
         Set<String> seen = new HashSet<>();
         JSONArray media = new JSONArray();
-        String safeBase = "instagram_" + System.currentTimeMillis();
-        int i = 0;
-        while (i < list.length()) {
-            JSONObject it = list.optJSONObject(i);
-            if (it == null) {
-                body = body2;
-            } else {
-                String mUrl = it.optString("url", it.optString("download_url", it.optString("link", "")));
-                if (mUrl.isEmpty()) {
-                    body = body2;
-                } else if (seen.contains(mUrl)) {
-                    body = body2;
-                } else {
-                    seen.add(mUrl);
-                    String t = it.optString("type", "").toLowerCase();
-                    if (t.contains("video") || t.contains("mp4")) {
-                        str = "mp4";
-                        body = body2;
-                    } else {
-                        str = "mp4";
-                        body = body2;
-                        if (!mUrl.toLowerCase().contains(".mp4") && !mUrl.toLowerCase().contains("mime=video")) {
-                            isVid = false;
-                        }
-                        if (!isVid) {
-                            str = "jpg";
-                        }
-                        String ext = str;
-                        String fn = safeBase + "_" + (media.length() + 1) + "." + ext;
-                        JSONObject jSONObjectPut = new JSONObject().put("type", isVid ? "video" : "image");
-                        StringBuilder sb = new StringBuilder();
-                        if (isVid) {
-                            str2 = "Video ";
-                        } else {
-                            str2 = "Foto ";
-                        }
-                        StringBuilder sbAppend = sb.append(str2);
-                        if (list.length() > 1) {
-                            objValueOf = Integer.valueOf(media.length() + 1);
-                        } else {
-                            objValueOf = "";
-                        }
-                        media.put(jSONObjectPut.put("label", sbAppend.append(objValueOf).toString()).put("url", mUrl).put("filename", fn).put("previewUrl", buildProxyUrl(mUrl, "https://www.instagram.com/", null, false)).put("proxyUrl", buildProxyUrl(mUrl, "https://www.instagram.com/", fn, true)));
-                    }
-                    isVid = true;
-                    if (!isVid) {
-                        str = "jpg";
-                    }
-                    String ext2 = str;
-                    String fn2 = safeBase + "_" + (media.length() + 1) + "." + ext2;
-                    JSONObject jSONObjectPut2 = new JSONObject().put("type", isVid ? "video" : "image");
-                    StringBuilder sb2 = new StringBuilder();
-                    if (isVid) {
-                        str2 = "Video ";
-                    } else {
-                        str2 = "Foto ";
-                    }
-                    StringBuilder sbAppend2 = sb2.append(str2);
-                    if (list.length() > 1) {
-                        objValueOf = Integer.valueOf(media.length() + 1);
-                    } else {
-                        objValueOf = "";
-                    }
-                    media.put(jSONObjectPut2.put("label", sbAppend2.append(objValueOf).toString()).put("url", mUrl).put("filename", fn2).put("previewUrl", buildProxyUrl(mUrl, "https://www.instagram.com/", null, false)).put("proxyUrl", buildProxyUrl(mUrl, "https://www.instagram.com/", fn2, true)));
-                }
-            }
-            i++;
-            seen = seen;
-            r = r;
-            body2 = body;
-            safeBase = safeBase;
+        String baseName = "instagram_" + System.currentTimeMillis();
+
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject item = list.optJSONObject(i);
+            if (item == null) continue;
+
+            String mediaUrl = item.optString("url",
+                    item.optString("download_url", item.optString("link", ""))).trim();
+            if (mediaUrl.isEmpty() || !seen.add(mediaUrl)) continue;
+
+            String type = item.optString("type", "").toLowerCase();
+            String lowerUrl = mediaUrl.toLowerCase();
+            boolean isVideo = type.contains("video") || type.contains("mp4")
+                    || lowerUrl.contains(".mp4") || lowerUrl.contains("mime=video");
+
+            String extension = isVideo ? "mp4"
+                    : lowerUrl.contains(".webp") ? "webp"
+                    : lowerUrl.contains(".png") ? "png" : "jpg";
+            String filename = baseName + "_" + (media.length() + 1) + "." + extension;
+            String label = (isVideo ? "Video " : "Foto ")
+                    + (list.length() > 1 ? media.length() + 1 : "");
+
+            media.put(new JSONObject()
+                    .put("type", isVideo ? "video" : "image")
+                    .put("label", label)
+                    .put("url", mediaUrl)
+                    .put("filename", filename)
+                    .put("previewUrl", buildProxyUrl(mediaUrl, "https://www.instagram.com/", null, false))
+                    .put("proxyUrl", buildProxyUrl(mediaUrl, "https://www.instagram.com/", filename, true)));
         }
+
         if (media.length() == 0) {
             throw new Exception("Tidak ada media valid dari link Instagram tersebut.");
         }
-        return new JSONObject().put("platform", "instagram").put("kind", media.length() > 1 ? "gallery" : "single").put("title", url.contains("/stories/") ? "Instagram Story" : "Instagram Media").put("author", "Instagram").put("sourceUrl", url).put("media", media);
+        return new JSONObject()
+                .put("platform", "instagram")
+                .put("kind", media.length() > 1 ? "gallery" : "single")
+                .put("title", url.contains("/stories/") ? "Instagram Story" : "Instagram Media")
+                .put("author", "Instagram")
+                .put("sourceUrl", url)
+                .put("media", media);
     }
 
     private static JSONObject fetchTwitter(String rawUrl) throws Exception {
