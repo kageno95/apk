@@ -1,130 +1,249 @@
 package com.shadowtools.app;
 
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.DownloadManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
+import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.net.InetAddresses;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.util.Log;
-import android.webkit.CookieManager;
-import android.webkit.DownloadListener;
-import android.webkit.JavascriptInterface;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.MimeTypeMap;
 import android.webkit.URLUtil;
-import android.webkit.WebChromeClient;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebResourceResponse;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.Toast;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.InetAddress;
-import java.net.URL;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.security.MessageDigest;
-import java.util.HashMap;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import org.json.JSONObject;
-
 /**
- * Direkonstruksi dari APK v1.1.0 (decompile jadx) lalu dikeraskan. Perubahan dari versi
- * asli ditandai komentar "HARDENING:" — cari string itu untuk melihat semua titik yang
- * diubah dibanding APK lama. Lihat juga MainActivity.java.orig (hasil decompile mentah,
- * disimpan di sebelah file ini) untuk perbandingan baris-per-baris.
+ * 100% Native Android UI for ShadowTools — NO WebView, NO HTML-to-APK assets.
+ * Visual theme ported faithfully from index-fdci9v.html while preserving all
+ * ShadowApi backend features (16 platforms, YouTube playlists, AM Premium, History).
  */
 public class MainActivity extends Activity {
 
     private static final String TAG = "ShadowTools";
-    private static final String LOCAL_ASSET_HOST = "appassets.shadowtools.local";
     private static final String EXPECTED_PACKAGE_NAME = "com.shadowtools.app";
+    private static final String PREFS_NAME = "shadow_tools_native_prefs";
+    private static final String KEY_HISTORY = "history_v1";
+    private static final String KEY_SESSION_ID = "amprem_session_v1";
+
+    private static final long INITIAL_LOAD_MS = 1400L;
+    private static final long NAV_LOAD_MS = 520L;
 
     private ExecutorService apiExecutor;
-    private ProgressBar progressBar;
-    private WebView webView;
+    private ExecutorService imageExecutor;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private SharedPreferences prefs;
+
+    // App State
+    private String activeView = "home"; // home | history | amprem | toolId
+    private String ytFormat = "mp4";
+    private String ytMode = "auto";
+    private int ytLimit = 15;
+    private String spMode = "auto";
+    private String ampremMode = "guided"; // guided | quick
+    private long ampremExpiresAt = 0L;
+    private String sessionId;
+    private boolean sidebarOpen = false;
+    private boolean isProcessing = false;
+    private boolean navPending = false;
+    private int currentAmpremStep = 1;
+
+    // Core Shell Views
+    private AmbientBackgroundView ambientBg;
+    private TouchFxOverlayView fxOverlay;
+    private LoaderOverlayView loaderOverlay;
+    private ScrollView mainScroll;
+    private LinearLayout pageContainer;
+    private View scrim;
+    private LinearLayout sidebar;
+    private ShadowIconView menuToggleIcon;
+    private LinearLayout toastContainer;
+    private final Map<String, View> sidebarItemViews = new LinkedHashMap<>();
+    private final Map<String, ShadowIconView> sidebarItemIcons = new LinkedHashMap<>();
+    private final Map<String, TextView> sidebarItemLabels = new LinkedHashMap<>();
+
+    // Views inside pageContainer
+    private LinearLayout homeView;
+    private LinearLayout downloaderView;
+    private LinearLayout ampremView;
+    private LinearLayout historyView;
+
+    // Downloader View refs
+    private TextView toolEyebrowText;
+    private TextView toolTitle;
+    private TextView toolSubtitle;
+    private EditText mediaInput;
+    private View btnClearInput;
+    private Button btnSubmitDownload;
+    private ProgressBar submitSpinner;
+    private LinearLayout composerOptions;
+    private TextView detectBar;
+    private TextView toolNotice;
+    private LinearLayout resultArea;
+    private LinearLayout emptyStateArea;
+
+    // AM Premium View refs
+    private Button btnAmpremGuided;
+    private Button btnAmpremQuick;
+    private LinearLayout ampremTimerBox;
+    private TextView ampremCountdown;
+    private LinearLayout ampremStepper;
+    private TextView step1Circle;
+    private TextView step2Circle;
+    private TextView step1Label;
+    private TextView step2Label;
+    private LinearLayout ampremFormLink;
+    private LinearLayout ampremFormClaim;
+    private EditText ampremEmail;
+    private EditText ampremEmailConfirm;
+    private EditText ampremLink;
+    private Button btnAmpremSend;
+    private Button btnAmpremClaim;
+    private ProgressBar ampremSendSpinner;
+    private ProgressBar ampremClaimSpinner;
+    private TextView ampremFeedback;
+
+    // History View refs
+    private LinearLayout historyList;
+
+    // Ambient pulse animators
+    private ObjectAnimator onlinePingScaleX;
+    private ObjectAnimator onlinePingScaleY;
+    private ObjectAnimator onlinePingAlpha;
+    private ValueAnimator markBreatheAnim;
+    private ValueAnimator eyebrowPulseAnim;
+
+    private final Runnable ampremTick = new Runnable() {
+        @Override
+        public void run() {
+            if (ampremExpiresAt <= 0L) return;
+            long rem = Math.max(0L, ampremExpiresAt - System.currentTimeMillis());
+            int s = (int) Math.ceil(rem / 1000.0);
+            if (ampremCountdown != null) {
+                ampremCountdown.setText(String.format(Locale.US, "%02d:%02d", s / 60, s % 60));
+            }
+            if (rem <= 0L) {
+                stopAmpremTimer();
+                setAmpremStep(1);
+                setAmpremFeedback("Proses dibatalkan otomatis karena waktu 5 menit sudah habis.", "error");
+                return;
+            }
+            mainHandler.postDelayed(this, 1000L);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // HARDENING: cek integritas sebelum apa pun lain dijalankan. Lihat
-        // verifyAppIntegrity() di bawah untuk rincian apa yang dicek dan kenapa.
-        verifyAppIntegrity();
+        // HARDENING: cek integritas sebelum apa pun dijalankan.
+        if (!verifyAppIntegrity()) {
+            return;
+        }
 
-        this.apiExecutor = Executors.newCachedThreadPool();
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#080e0b"));
-        this.webView = new WebView(this);
-        this.webView.setBackgroundColor(Color.parseColor("#080e0b"));
-        root.addView(this.webView, new FrameLayout.LayoutParams(-1, -1));
-        this.progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        this.progressBar.setMax(100);
-        this.progressBar.setVisibility(8);
-        root.addView(this.progressBar, new FrameLayout.LayoutParams(-1, dp(3), 48));
-        setContentView(root);
-        configureWebView();
-        this.webView.loadUrl("https://appassets.shadowtools.local/index.html");
+        Window window = getWindow();
+        if (window != null) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            window.setStatusBarColor(ShadowTheme.LOADER_BG);
+            window.setNavigationBarColor(ShadowTheme.BG);
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+
+        prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        sessionId = prefs.getString(KEY_SESSION_ID, null);
+        if (sessionId == null || sessionId.isEmpty()) {
+            sessionId = "nat_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().substring(0, 7);
+            prefs.edit().putString(KEY_SESSION_ID, sessionId).apply();
+        }
+
+        apiExecutor = Executors.newCachedThreadPool();
+        imageExecutor = Executors.newFixedThreadPool(4);
+
+        buildRootUi();
+
+        // Start on Home with exact comet splash loader from index-fdci9v.html
+        applyViewImmediately("home");
+        if (loaderOverlay != null) {
+            ambientBg.setPaused(true);
+            loaderOverlay.show(LoaderOverlayView.MODE_INIT, INITIAL_LOAD_MS, () -> {
+                if (!sidebarOpen) ambientBg.setPaused(false);
+            });
+        }
     }
 
-    /**
-     * HARDENING — anti clone/rename, 2 lapis:
-     *
-     * 1) Nama paket (applicationId). Cara paling umum "mencuri" app WebView semacam ini
-     *    adalah decompile -> ganti applicationId & label -> build ulang pakai keystore
-     *    sendiri -> upload sebagai app "baru". Cek ini menggagalkan jalan paling malas
-     *    (sekadar rename di apktool/online APK editor tanpa sentuh kode sama sekali).
-     *    Ini BUKAN proteksi sempurna — siapa pun yang juga mengedit baris ini di
-     *    source akan lolos — tapi menaikkan effort yang dibutuhkan jauh di atas
-     *    "klik rename" dan tidak butuh server lisensi eksternal untuk divalidasi.
-     *
-     * 2) Sertifikat signing (SHA-256), hanya aktif kalau BuildConfig.EXPECTED_SIGNATURE_SHA256
-     *    sudah kamu isi (lihat BUILD.md langkah 4). Ini menolak clone yang di-rebuild
-     *    dengan keystore BERBEDA walau applicationId dibiarkan sama persis —
-     *    kasus paling umum kedua: orang re-sign APK kamu dengan key mereka sendiri.
-     *    Sebelum kamu isi nilainya, method ini HANYA mencetak hash yang sedang
-     *    terpasang ke Logcat (tag "ShadowTools"), tidak pernah menolak jalan.
-     */
-    private void verifyAppIntegrity() {
+    private boolean verifyAppIntegrity() {
         if (!EXPECTED_PACKAGE_NAME.equals(getPackageName())) {
             Log.e(TAG, "Integrity check failed: unexpected package name " + getPackageName());
-            Toast.makeText(this, "Build tidak valid.", Toast.LENGTH_LONG).show();
             finishAffinity();
-            return;
+            return false;
         }
 
         String currentSha256 = computeSigningCertSha256();
         String expected = BuildConfig.EXPECTED_SIGNATURE_SHA256;
 
         if (expected == null || expected.isEmpty()) {
-            // Belum dikonfigurasi — hanya kasih tahu lewat log, tidak menolak apa pun,
-            // supaya debug build / build pertama kamu tidak ter-lock keluar sendiri.
-            Log.i(TAG, "Signing cert SHA-256 saat ini: " + currentSha256
-                    + " (isi BuildConfig.EXPECTED_SIGNATURE_SHA256 dengan nilai ini"
-                    + " di keystore.properties / gradle.properties untuk mengaktifkan"
-                    + " penolakan clone lewat sertifikat — lihat BUILD.md langkah 4)");
-            return;
+            Log.i(TAG, "Signing cert SHA-256 saat ini: " + currentSha256);
+            return true;
         }
 
         if (currentSha256 == null || !expected.equalsIgnoreCase(currentSha256)) {
             Log.e(TAG, "Integrity check failed: signing cert mismatch (got " + currentSha256 + ")");
-            Toast.makeText(this, "Build tidak valid.", Toast.LENGTH_LONG).show();
             finishAffinity();
+            return false;
         }
+        return true;
     }
 
     private String computeSigningCertSha256() {
@@ -142,9 +261,7 @@ public class MainActivity extends Activity {
                         getPackageName(), PackageManager.GET_SIGNATURES);
                 signatures = info.signatures;
             }
-            if (signatures == null || signatures.length == 0) {
-                return null;
-            }
+            if (signatures == null || signatures.length == 0) return null;
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] digest = md.digest(signatures[0].toByteArray());
             StringBuilder sb = new StringBuilder();
@@ -158,313 +275,2505 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void configureWebView() {
-        WebSettings settings = this.webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
+    private void buildRootUi() {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(ShadowTheme.BG);
 
-        // HARDENING: file:// dan content:// tidak pernah dipakai oleh app ini (semua
-        // konten lokal dilayani lewat shouldInterceptRequest di appassets.shadowtools.local),
-        // jadi akses file/content WebView dimatikan total. Semula true/true.
-        settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
+        // Layer 1: Animated ambient Canvas background (grid + trails + beams + particles)
+        ambientBg = new AmbientBackgroundView(this);
+        root.addView(ambientBg, matchParent());
 
-        // HARDENING: semula setMixedContentMode(0) = MIXED_CONTENT_ALWAYS_ALLOW, yaitu
-        // konten HTTP polos dibolehkan nebeng di halaman HTTPS (celah MITM klasik).
-        // App ini sudah full-HTTPS, jadi langsung NEVER_ALLOW.
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        // Layer 2: Foreground column (sticky topbar + scrollable main content)
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
 
-        settings.setMediaPlaybackRequiresUserGesture(false);
-        settings.setLoadWithOverviewMode(true);
-        settings.setUseWideViewPort(true);
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        fxOverlay = new TouchFxOverlayView(this);
 
-        // HARDENING: DevTools (chrome://inspect) kini HANYA aktif di debug build, bukan
-        // ikut default android:debuggable milik manifest asli (yang kemarin true di
-        // release juga — itu sebabnya siapa pun bisa sambung Chrome DevTools ke app
-        // rilis kamu dan membaca semua traffic/JS secara langsung).
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
+        shell.addView(buildTopbar(), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(68)));
 
-        CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(this.webView, true);
-        this.webView.addJavascriptInterface(new ShadowNativeBridge(), "ShadowNative");
+        mainScroll = new ScrollView(this);
+        mainScroll.setFillViewport(true);
+        mainScroll.setVerticalScrollBarEnabled(false);
 
-        this.webView.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onProgressChanged(WebView view, int newProgress) {
-                if (newProgress < 100) {
-                    MainActivity.this.progressBar.setVisibility(0);
-                    MainActivity.this.progressBar.setProgress(newProgress);
-                } else {
-                    MainActivity.this.progressBar.setVisibility(8);
-                }
-            }
-        });
+        pageContainer = new LinearLayout(this);
+        pageContainer.setOrientation(LinearLayout.VERTICAL);
+        pageContainer.setPadding(dp(16), dp(26), dp(16), dp(54));
 
-        this.webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                Uri uri = request.getUrl();
-                if (uri != null && LOCAL_ASSET_HOST.equalsIgnoreCase(uri.getHost())) {
-                    String path = uri.getPath();
-                    if (path == null || path.equals("/") || path.isEmpty()) {
-                        path = "/index.html";
-                    }
-                    if (path.startsWith("/api/proxy")) {
-                        return MainActivity.this.handleNativeProxy(uri, request.getRequestHeaders());
-                    }
-                    String assetPath = "www" + path;
-                    try {
-                        InputStream is = MainActivity.this.getAssets().open(assetPath);
-                        String mime = MainActivity.this.guessMimeType(assetPath);
-                        Map<String, String> headers = new HashMap<>();
-                        headers.put("Access-Control-Allow-Origin", "*");
-                        // HARDENING: header keamanan tambahan untuk halaman lokal sendiri.
-                        headers.put("X-Content-Type-Options", "nosniff");
-                        return new WebResourceResponse(mime, "UTF-8", 200, "OK", headers, is);
-                    } catch (IOException e) {
-                        return null;
-                    }
-                }
-                return super.shouldInterceptRequest(view, request);
-            }
+        homeView = buildHomeView();
+        downloaderView = buildDownloaderView();
+        ampremView = buildAmpremView();
+        historyView = buildHistoryView();
 
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri uri = request.getUrl();
-                if (uri == null) {
-                    return false;
-                }
-                String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.US) : "";
-                if (host.equals(LOCAL_ASSET_HOST)) {
-                    return false;
-                }
-                // HARDENING: semula SEMUA skema (termasuk intent://, javascript:, file://,
-                // content://) diteruskan mentah-mentah ke startActivity(ACTION_VIEW, uri).
-                // Response API pihak ketiga yang kena-compromise, atau input pengguna yang
-                // "kebetulan" berisi skema aneh, bisa memicu intent ke app lain tanpa
-                // sepengetahuan pengguna. Sekarang cuma http/https yang diteruskan.
-                String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.US) : "";
-                if (!scheme.equals("http") && !scheme.equals("https")) {
-                    Log.w(TAG, "Blocked navigation to non-http(s) scheme: " + scheme);
-                    return true;
-                }
-                try {
-                    MainActivity.this.startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                    return true;
-                } catch (Exception e) {
-                    return true;
-                }
-            }
-        });
+        pageContainer.addView(homeView, matchWrap());
+        pageContainer.addView(downloaderView, matchWrap());
+        pageContainer.addView(ampremView, matchWrap());
+        pageContainer.addView(historyView, matchWrap());
 
-        this.webView.setDownloadListener(new DownloadListener() {
-            @Override
-            public void onDownloadStart(String url, String userAgent, String contentDisposition,
-                                         String mimetype, long contentLength) {
-                String fileName;
-                String realUrl = url;
-                String referer = null;
-                String customName = null;
-                try {
-                    if (url.contains("/api/proxy?")) {
-                        Uri parsed = Uri.parse(url);
-                        String q = parsed.getEncodedQuery();
-                        String target = ShadowApi.getQueryParam(q, "url");
-                        if (!target.isEmpty()) {
-                            realUrl = target;
-                        }
-                        String ref = ShadowApi.getQueryParam(q, "referer");
-                        referer = ref.isEmpty() ? null : ref;
-                        String nm = ShadowApi.getQueryParam(q, "name");
-                        if (!nm.isEmpty()) {
-                            customName = nm;
-                        }
-                    }
-                    DownloadManager.Request req = new DownloadManager.Request(Uri.parse(realUrl));
-                    req.addRequestHeader("User-Agent", ShadowApi.DESKTOP_UA);
-                    if (referer != null) {
-                        req.addRequestHeader("Referer", referer);
-                    }
-                    String cookies = CookieManager.getInstance().getCookie(realUrl);
-                    if (cookies != null && !cookies.isEmpty()) {
-                        req.addRequestHeader("cookie", cookies);
-                    }
-                    if (customName == null || customName.isEmpty()) {
-                        fileName = URLUtil.guessFileName(realUrl, contentDisposition, mimetype);
-                    } else {
-                        fileName = customName;
-                    }
-                    String fileName2 = fileName.replaceAll("[\\\\/:*?\"<>|]", "_");
-                    if (mimetype != null && !mimetype.isEmpty() && !"application/octet-stream".equals(mimetype)) {
-                        req.setMimeType(mimetype);
-                    }
-                    req.setTitle(fileName2);
-                    req.setDescription("Mengunduh via Shadow Tools...");
-                    req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                    req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName2);
-                    DownloadManager dm = (DownloadManager) MainActivity.this.getSystemService("download");
-                    if (dm != null) {
-                        dm.enqueue(req);
-                        Toast.makeText(MainActivity.this, "Mengunduh ke Downloads: " + fileName2, Toast.LENGTH_SHORT).show();
-                    }
-                } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "Gagal mengunduh: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                }
-            }
-        });
+        mainScroll.addView(pageContainer, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        shell.addView(mainScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(shell, matchParent());
+
+        // Layer 3: Sidebar scrim
+        scrim = new View(this);
+        scrim.setBackgroundColor(ShadowTheme.SCRIM);
+        scrim.setAlpha(0f);
+        scrim.setVisibility(View.GONE);
+        scrim.setContentDescription("Tutup menu");
+        scrim.setOnClickListener(v -> setSidebarOpen(false));
+        root.addView(scrim, matchParent());
+
+        // Layer 4: Slide-over sidebar drawer
+        sidebar = buildSidebar();
+        int drawerWidth = Math.min(dp(290), Math.round(getResources().getDisplayMetrics().widthPixels * 0.82f));
+        FrameLayout.LayoutParams sbLp = new FrameLayout.LayoutParams(
+                drawerWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START);
+        sidebar.setTranslationX(-drawerWidth);
+        sidebar.setVisibility(View.GONE);
+        root.addView(sidebar, sbLp);
+
+        // Layer 5: Toast stack at bottom
+        toastContainer = new LinearLayout(this);
+        toastContainer.setOrientation(LinearLayout.VERTICAL);
+        toastContainer.setGravity(Gravity.CENTER_HORIZONTAL);
+        toastContainer.setPadding(dp(16), 0, dp(16), dp(24));
+        toastContainer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        toastContainer.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        FrameLayout.LayoutParams toastLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        root.addView(toastContainer, toastLp);
+
+        // Layer 6: Tap spark FX overlay
+        root.addView(fxOverlay, matchParent());
+
+        // Layer 7: Solid opaque loader overlay (Mode Init Comet / Mode Nav Wave)
+        loaderOverlay = new LoaderOverlayView(this);
+        root.addView(loaderOverlay, matchParent());
+
+        setContentView(root);
     }
 
-    private WebResourceResponse handleNativeProxy(Uri uri, Map<String, String> reqHeaders) {
-        try {
-            String query = uri.getEncodedQuery();
-            String targetUrl = ShadowApi.getQueryParam(query, "url");
-            String referer = ShadowApi.getQueryParam(query, "referer");
-            String name = ShadowApi.getQueryParam(query, "name");
-            String download = ShadowApi.getQueryParam(query, "download");
-            if (targetUrl.isEmpty()) {
-                return null;
+    private View buildTopbar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(14), 0, dp(14), 0);
+        bar.setBackgroundColor(ShadowTheme.TOPBAR_BG);
+
+        FrameLayout wrapper = new FrameLayout(this);
+        wrapper.addView(bar, matchParent());
+
+        // Bottom hairline divider (#ffffff16)
+        View border = new View(this);
+        border.setBackgroundColor(ShadowTheme.LINE_TOPBAR);
+        FrameLayout.LayoutParams bLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1), Gravity.BOTTOM);
+        wrapper.addView(border, bLp);
+
+        // Brand mark 'S' (42dp rounded square, crimson gradient)
+        TextView mark = new TextView(this);
+        mark.setText("S");
+        mark.setTextColor(Color.WHITE);
+        mark.setTextSize(22f);
+        mark.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        mark.setGravity(Gravity.CENTER);
+        mark.setBackground(ShadowTheme.markDrawable(this));
+        mark.setContentDescription("ShadowTools Beranda");
+        mark.setOnClickListener(v -> navigateTo("home"));
+        ShadowTheme.applyPressFeedback(mark, fxOverlay, false);
+        LinearLayout.LayoutParams markLp = new LinearLayout.LayoutParams(dp(42), dp(42));
+        markLp.setMarginEnd(dp(10));
+        bar.addView(mark, markLp);
+
+        if (!ShadowTheme.isReducedMotion(this)) {
+            markBreatheAnim = ValueAnimator.ofFloat(0.88f, 1.0f);
+            markBreatheAnim.setDuration(2000L);
+            markBreatheAnim.setRepeatMode(ValueAnimator.REVERSE);
+            markBreatheAnim.setRepeatCount(ValueAnimator.INFINITE);
+            markBreatheAnim.addUpdateListener(anim -> mark.setAlpha((float) anim.getAnimatedValue()));
+            markBreatheAnim.start();
+        }
+
+        // Brand title + subtitle
+        LinearLayout brandCol = new LinearLayout(this);
+        brandCol.setOrientation(LinearLayout.VERTICAL);
+        brandCol.setGravity(Gravity.CENTER_VERTICAL);
+        brandCol.setPadding(dp(4), dp(4), dp(6), dp(4));
+        brandCol.setMinimumHeight(dp(48));
+        brandCol.setContentDescription("ShadowTools Beranda");
+        brandCol.setOnClickListener(v -> navigateTo("home"));
+        ShadowTheme.applyPressFeedback(brandCol, fxOverlay, false);
+
+        TextView brand = new TextView(this);
+        brand.setText(ShadowTheme.accentTitle("Shadow", "Tools", ""));
+        brand.setTextColor(ShadowTheme.TEXT);
+        brand.setTextSize(18f);
+        brand.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        brand.setLetterSpacing(-0.02f);
+        brand.setIncludeFontPadding(false);
+        brandCol.addView(brand);
+
+        TextView brandSub = new TextView(this);
+        brandSub.setText("MEDIA TOOLKIT");
+        brandSub.setTextColor(ShadowTheme.SUB_BRAND);
+        brandSub.setTextSize(9.5f);
+        brandSub.setLetterSpacing(0.14f);
+        brandSub.setTypeface(ShadowTheme.SANS_MEDIUM);
+        LinearLayout.LayoutParams subLp = wrapWrap();
+        subLp.topMargin = dp(2);
+        brandCol.addView(brandSub, subLp);
+        bar.addView(brandCol, wrapWrap());
+
+        // Spacer
+        bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+
+        // Online pulsing dot pill
+        FrameLayout onlineBtn = new FrameLayout(this);
+        onlineBtn.setBackground(ShadowTheme.rippleSurface(
+                ShadowTheme.ONLINE_BG, ShadowTheme.ONLINE_BORDER, dp(1), dp(12), 0x3336C9A1));
+        onlineBtn.setContentDescription("Status Online");
+        onlineBtn.setOnClickListener(v -> toast("ShadowTools Online · Native Mode", "success"));
+        ShadowTheme.applyPressFeedback(onlineBtn, fxOverlay, true);
+
+        View pingRing = new View(this);
+        pingRing.setBackground(ShadowTheme.circle(Color.TRANSPARENT, ShadowTheme.GREEN, dp(1.5f)));
+        onlineBtn.addView(pingRing, new FrameLayout.LayoutParams(dp(12), dp(12), Gravity.CENTER));
+
+        View dot = new View(this);
+        dot.setBackground(ShadowTheme.circle(ShadowTheme.GREEN, 0, 0));
+        onlineBtn.addView(dot, new FrameLayout.LayoutParams(dp(9), dp(9), Gravity.CENTER));
+
+        if (!ShadowTheme.isReducedMotion(this)) {
+            onlinePingScaleX = ObjectAnimator.ofFloat(pingRing, "scaleX", 0.7f, 1.8f);
+            onlinePingScaleY = ObjectAnimator.ofFloat(pingRing, "scaleY", 0.7f, 1.8f);
+            onlinePingAlpha = ObjectAnimator.ofFloat(pingRing, "alpha", 0.9f, 0f);
+            for (ObjectAnimator a : new ObjectAnimator[]{onlinePingScaleX, onlinePingScaleY, onlinePingAlpha}) {
+                a.setDuration(1900L);
+                a.setRepeatCount(ValueAnimator.INFINITE);
+                a.start();
             }
-            if (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://")) {
-                return null;
-            }
-            // HARDENING: tolak target yang mengarah ke loopback/link-local/private IP
-            // literal (mis. http://127.0.0.1/..., http://169.254.169.254/..., metadata
-            // endpoint cloud). JS lokal app ini tidak pernah butuh proxy ke alamat
-            // semacam itu — satu-satunya yang bisa memicunya adalah JS/response pihak
-          // ketiga yang sudah ter-kompromi, jadi ini SSRF guard, bukan fitur.
-            if (isDisallowedProxyTarget(targetUrl)) {
-                Log.w(TAG, "Blocked proxy to disallowed host: " + targetUrl);
-                return null;
+        }
+
+        LinearLayout.LayoutParams onLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        onLp.setMarginEnd(dp(8));
+        bar.addView(onlineBtn, onLp);
+
+        // Menu button (☰ / ×)
+        FrameLayout menuBtn = new FrameLayout(this);
+        menuBtn.setBackground(ShadowTheme.rippleSurface(
+                ShadowTheme.MENU_BTN_BG, ShadowTheme.LINE_SOFT, dp(1), dp(13), 0x33FF6277));
+        menuBtn.setContentDescription("Buka menu");
+        menuToggleIcon = new ShadowIconView(this, "menu", ShadowTheme.TEXT);
+        menuBtn.addView(menuToggleIcon, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        menuBtn.setOnClickListener(v -> setSidebarOpen(!sidebarOpen));
+        ShadowTheme.applyPressFeedback(menuBtn, fxOverlay, false);
+
+        bar.addView(menuBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        return wrapper;
+    }
+
+    private LinearLayout buildSidebar() {
+        LinearLayout drawer = new LinearLayout(this);
+        drawer.setOrientation(LinearLayout.VERTICAL);
+        drawer.setBackgroundColor(ShadowTheme.SIDEBAR_BG);
+        drawer.setPadding(dp(16), dp(24), dp(16), dp(20));
+
+        // Right hairline border via wrapper padding/drawable
+        FrameLayout brandWrap = new FrameLayout(this);
+        LinearLayout brandBlock = new LinearLayout(this);
+        brandBlock.setOrientation(LinearLayout.VERTICAL);
+        brandBlock.setPadding(dp(10), dp(6), dp(10), dp(18));
+
+        TextView sbBrand = new TextView(this);
+        sbBrand.setText(ShadowTheme.accentTitle("Shadow", "Tools", ""));
+        sbBrand.setTextColor(ShadowTheme.TEXT);
+        sbBrand.setTextSize(19f);
+        sbBrand.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        brandBlock.addView(sbBrand);
+
+        TextView sbSub = new TextView(this);
+        sbSub.setText("MEDIA TOOLKIT");
+        sbSub.setTextColor(ShadowTheme.SIDE_SUB);
+        sbSub.setTextSize(9f);
+        sbSub.setLetterSpacing(0.17f);
+        sbSub.setTypeface(ShadowTheme.SANS_BOLD);
+        LinearLayout.LayoutParams subLp = wrapWrap();
+        subLp.topMargin = dp(3);
+        brandBlock.addView(sbSub, subLp);
+
+        brandWrap.addView(brandBlock, matchWrap());
+        View divider = new View(this);
+        divider.setBackgroundColor(ShadowTheme.LINE_TOPBAR);
+        brandWrap.addView(divider, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1), Gravity.BOTTOM));
+        drawer.addView(brandWrap, matchWrap());
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout navList = new LinearLayout(this);
+        navList.setOrientation(LinearLayout.VERTICAL);
+        navList.setPadding(0, dp(12), 0, dp(16));
+
+        String lastGroup = null;
+        for (ToolCatalog.Tool tool : ToolCatalog.TOOLS) {
+            if (!tool.group.equals(lastGroup)) {
+                lastGroup = tool.group;
+                TextView groupLabel = new TextView(this);
+                groupLabel.setText(tool.group.toUpperCase(Locale.US));
+                groupLabel.setTextColor(ShadowTheme.SIDE_SUB);
+                groupLabel.setTextSize(10f);
+                groupLabel.setLetterSpacing(0.14f);
+                groupLabel.setTypeface(ShadowTheme.SANS_BOLD);
+                groupLabel.setPadding(dp(12), dp(14), dp(12), dp(6));
+                navList.addView(groupLabel);
             }
 
-            HttpURLConnection conn = (HttpURLConnection) new URL(targetUrl).openConnection();
-            conn.setRequestMethod("GET");
-            conn.setInstanceFollowRedirects(true);
-            conn.setConnectTimeout(20000);
-            conn.setReadTimeout(60000);
-            conn.setRequestProperty("User-Agent", ShadowApi.DESKTOP_UA);
-            conn.setRequestProperty("Accept", "*/*");
-            if (!referer.isEmpty()) {
-                conn.setRequestProperty("Referer", referer);
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(12), dp(11), dp(12), dp(11));
+            item.setMinimumHeight(dp(46));
+            item.setContentDescription(tool.name);
+
+            ShadowIconView icon = new ShadowIconView(this, tool.icon, ShadowTheme.MUTED);
+            LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+            icLp.setMarginEnd(dp(12));
+            item.addView(icon, icLp);
+
+            TextView label = new TextView(this);
+            label.setText(tool.name);
+            label.setTextColor(ShadowTheme.TEXT_NAV);
+            label.setTextSize(13.5f);
+            label.setTypeface(ShadowTheme.SANS_MEDIUM);
+            item.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            if (tool.badge != null) {
+                TextView badge = new TextView(this);
+                badge.setText(tool.badge);
+                badge.setTextColor(ShadowTheme.GREEN);
+                badge.setTextSize(9.5f);
+                badge.setTypeface(ShadowTheme.SANS_BOLD);
+                badge.setPadding(dp(7), dp(2), dp(7), dp(2));
+                badge.setBackground(ShadowTheme.pill(ShadowTheme.GREEN_SOFT, ShadowTheme.GREEN_BORDER, dp(1)));
+                item.addView(badge);
             }
-            if (reqHeaders != null) {
-                for (Map.Entry<String, String> e : reqHeaders.entrySet()) {
-                    if ("range".equalsIgnoreCase(e.getKey())) {
-                        conn.setRequestProperty("Range", e.getValue());
-                    }
-                }
-            }
-            int status = conn.getResponseCode();
-            String ct = conn.getContentType();
-            String mime;
-            String encoding = null;
-            if (ct == null || ct.isEmpty()) {
-                mime = "application/octet-stream";
+
+            item.setOnClickListener(v -> {
+                setSidebarOpen(false);
+                navigateTo(tool.id);
+            });
+            ShadowTheme.applyPressFeedback(item, fxOverlay, tool.isTeal);
+
+            LinearLayout.LayoutParams itemLp = matchWrap();
+            itemLp.bottomMargin = dp(4);
+            navList.addView(item, itemLp);
+
+            sidebarItemViews.put(tool.id, item);
+            sidebarItemIcons.put(tool.id, icon);
+            sidebarItemLabels.put(tool.id, label);
+        }
+
+        scroll.addView(navList, matchWrap());
+        drawer.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        return drawer;
+    }
+
+    private LinearLayout buildHomeView() {
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        // Eyebrow pill (● MEDIA TOOLKIT)
+        view.addView(makeEyebrow("MEDIA TOOLKIT", true));
+
+        // Hero H1
+        TextView h1 = new TextView(this);
+        h1.setText(ShadowTheme.accentTitle("Shadow", "Tools", ""));
+        h1.setTextColor(ShadowTheme.TEXT);
+        h1.setTextSize(38f);
+        h1.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        h1.setLetterSpacing(-0.03f);
+        h1.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams h1Lp = wrapWrap();
+        h1Lp.topMargin = dp(16);
+        h1Lp.bottomMargin = dp(8);
+        view.addView(h1, h1Lp);
+
+        // Subtitle
+        TextView p = new TextView(this);
+        p.setText("Pilih media yang ingin kamu kelola.");
+        p.setTextColor(ShadowTheme.MUTED);
+        p.setTextSize(15f);
+        p.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams pLp = matchWrap();
+        pLp.bottomMargin = dp(24);
+        view.addView(p, pLp);
+
+        // Quick-pick 2-column grid matching .tool-picks in index-fdci9v.html
+        List<ToolCatalog.Tool> picks = new ArrayList<>();
+        for (ToolCatalog.Tool t : ToolCatalog.TOOLS) {
+            if (!"home".equals(t.id)) picks.add(t);
+        }
+
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setPadding(dp(2), 0, dp(2), 0);
+
+        for (int i = 0; i < picks.size(); i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rowLp = matchWrap();
+            rowLp.bottomMargin = dp(10);
+
+            ToolCatalog.Tool left = picks.get(i);
+            row.addView(makeToolPickCard(left), makeGridCellLp(true));
+
+            if (i + 1 < picks.size()) {
+                ToolCatalog.Tool right = picks.get(i + 1);
+                row.addView(makeToolPickCard(right), makeGridCellLp(false));
             } else {
-                String[] parts = ct.split(";");
-                mime = parts[0].trim();
-                for (String p : parts) {
-                    String t = p.trim().toLowerCase(Locale.US);
-                    if (t.startsWith("charset=")) {
-                        encoding = t.substring(8).trim();
-                    }
+                row.addView(new View(this), makeGridCellLp(false));
+            }
+            grid.addView(row, rowLp);
+        }
+        view.addView(grid, matchWrap());
+
+        view.addView(makeFooter(), matchWrap());
+        return view;
+    }
+
+    private LinearLayout.LayoutParams makeGridCellLp(boolean isLeft) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (isLeft) lp.setMarginEnd(dp(5));
+        else lp.setMarginStart(dp(5));
+        return lp;
+    }
+
+    private View makeToolPickCard(ToolCatalog.Tool tool) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER);
+        card.setMinimumHeight(dp(50));
+        card.setPadding(dp(10), dp(12), dp(10), dp(12));
+        card.setBackground(ShadowTheme.rippleSurface(
+                ShadowTheme.PANEL,
+                tool.isTeal ? ShadowTheme.GREEN_BORDER : ShadowTheme.LINE,
+                dp(1),
+                dp(11),
+                tool.isTeal ? 0x3336C9A1 : 0x33FF6277
+        ));
+        card.setContentDescription(tool.name);
+
+        ShadowIconView ico = new ShadowIconView(this, tool.icon,
+                tool.isTeal ? ShadowTheme.GREEN : ShadowTheme.RED2);
+        LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(dp(16), dp(16));
+        iLp.setMarginEnd(dp(7));
+        card.addView(ico, iLp);
+
+        TextView label = new TextView(this);
+        label.setText(tool.shortName);
+        label.setTextColor(ShadowTheme.TEXT);
+        label.setTextSize(13f);
+        label.setTypeface(ShadowTheme.SANS_BOLD);
+        label.setMaxLines(1);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        card.addView(label, wrapWrap());
+
+        ShadowIconView arrow = new ShadowIconView(this, "arrow_up_right", ShadowTheme.MUTED);
+        LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(dp(12), dp(12));
+        aLp.setMarginStart(dp(5));
+        card.addView(arrow, aLp);
+
+        card.setOnClickListener(v -> navigateTo(tool.id));
+        ShadowTheme.applyPressFeedback(card, fxOverlay, tool.isTeal);
+        return card;
+    }
+
+    private LinearLayout buildDownloaderView() {
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        LinearLayout eyebrow = makeEyebrow("OTOMATIS", false);
+        toolEyebrowText = (TextView) eyebrow.getChildAt(1);
+        view.addView(eyebrow);
+
+        toolTitle = new TextView(this);
+        toolTitle.setTextColor(ShadowTheme.TEXT);
+        toolTitle.setTextSize(32f);
+        toolTitle.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        toolTitle.setLetterSpacing(-0.025f);
+        toolTitle.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tLp = wrapWrap();
+        tLp.topMargin = dp(14);
+        tLp.bottomMargin = dp(8);
+        view.addView(toolTitle, tLp);
+
+        toolSubtitle = new TextView(this);
+        toolSubtitle.setTextColor(ShadowTheme.MUTED);
+        toolSubtitle.setTextSize(14f);
+        toolSubtitle.setGravity(Gravity.CENTER);
+        toolSubtitle.setLineSpacing(dp(2), 1.1f);
+        LinearLayout.LayoutParams sLp = matchWrap();
+        sLp.bottomMargin = dp(20);
+        view.addView(toolSubtitle, sLp);
+
+        // Composer Sub-card
+        LinearLayout card = makeSubCard();
+
+        // Input shell
+        LinearLayout inputShell = new LinearLayout(this);
+        inputShell.setOrientation(LinearLayout.HORIZONTAL);
+        inputShell.setGravity(Gravity.CENTER_VERTICAL);
+        inputShell.setPadding(dp(12), dp(4), dp(6), dp(4));
+        inputShell.setBackground(ShadowTheme.roundRect(
+                ShadowTheme.LOADER_BG, ShadowTheme.LINE, dp(1), dp(11)));
+
+        ShadowIconView linkIcon = new ShadowIconView(this, "link", ShadowTheme.MUTED);
+        LinearLayout.LayoutParams liLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        liLp.setMarginEnd(dp(8));
+        inputShell.addView(linkIcon, liLp);
+
+        mediaInput = new EditText(this);
+        mediaInput.setTextColor(ShadowTheme.TEXT);
+        mediaInput.setHintTextColor(ShadowTheme.FOOTER_TEXT);
+        mediaInput.setTextSize(14f);
+        mediaInput.setBackground(null);
+        mediaInput.setSingleLine(true);
+        mediaInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        mediaInput.setImeOptions(EditorInfo.IME_ACTION_GO);
+        mediaInput.setMinimumHeight(dp(44));
+        mediaInput.setContentDescription("Masukkan URL atau kata kunci media");
+        mediaInput.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
+                submitDownload();
+                return true;
+            }
+            return false;
+        });
+        inputShell.addView(mediaInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button clearBtn = new Button(this);
+        clearBtn.setText("×");
+        clearBtn.setTextColor(ShadowTheme.MUTED);
+        clearBtn.setTextSize(18f);
+        clearBtn.setPadding(0, 0, 0, 0);
+        clearBtn.setBackground(ShadowTheme.rippleSurface(Color.TRANSPARENT, 0, 0, dp(8), 0x22FFFFFF));
+        clearBtn.setContentDescription("Bersihkan tautan");
+        clearBtn.setVisibility(View.GONE);
+        clearBtn.setOnClickListener(v -> {
+            mediaInput.setText("");
+            updateInputHints();
+            mediaInput.requestFocus();
+        });
+        btnClearInput = clearBtn;
+        inputShell.addView(clearBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        Button pasteBtn = new Button(this);
+        pasteBtn.setText("Tempel");
+        pasteBtn.setAllCaps(false);
+        pasteBtn.setTextColor(ShadowTheme.TEXT_SOFT);
+        pasteBtn.setTextSize(12.5f);
+        pasteBtn.setTypeface(ShadowTheme.SANS_MEDIUM);
+        pasteBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
+        pasteBtn.setMinimumHeight(dp(38));
+        pasteBtn.setBackground(ShadowTheme.rippleSurface(
+                ShadowTheme.PANEL_ELEVATED, ShadowTheme.LINE, dp(1), dp(8), 0x33FF6277));
+        pasteBtn.setContentDescription("Tempel dari clipboard");
+        pasteBtn.setOnClickListener(v -> pasteFromClipboard(mediaInput));
+        inputShell.addView(pasteBtn, wrapWrap());
+
+        card.addView(inputShell, matchWrap());
+
+        // Dynamic options row (YouTube / Spotify)
+        composerOptions = new LinearLayout(this);
+        composerOptions.setOrientation(LinearLayout.VERTICAL);
+        composerOptions.setVisibility(View.GONE);
+        LinearLayout.LayoutParams optLp = matchWrap();
+        optLp.topMargin = dp(12);
+        card.addView(composerOptions, optLp);
+
+        // Detect bar
+        detectBar = new TextView(this);
+        detectBar.setTextColor(ShadowTheme.GREEN);
+        detectBar.setTextSize(12f);
+        detectBar.setTypeface(ShadowTheme.SANS_MEDIUM);
+        detectBar.setPadding(dp(10), dp(6), dp(10), dp(6));
+        detectBar.setBackground(ShadowTheme.roundRect(ShadowTheme.GREEN_SOFT, ShadowTheme.GREEN_BORDER, dp(1), dp(8)));
+        detectBar.setVisibility(View.GONE);
+        detectBar.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        LinearLayout.LayoutParams detLp = matchWrap();
+        detLp.topMargin = dp(10);
+        card.addView(detectBar, detLp);
+
+        // Submit row
+        FrameLayout submitWrap = new FrameLayout(this);
+        btnSubmitDownload = new Button(this);
+        btnSubmitDownload.setText("Proses");
+        btnSubmitDownload.setAllCaps(false);
+        btnSubmitDownload.setTextColor(Color.WHITE);
+        btnSubmitDownload.setTextSize(14.5f);
+        btnSubmitDownload.setTypeface(ShadowTheme.SANS_BOLD);
+        btnSubmitDownload.setMinimumHeight(dp(48));
+        btnSubmitDownload.setBackground(ShadowTheme.primaryButtonDrawable(this));
+        btnSubmitDownload.setOnClickListener(v -> submitDownload());
+        ShadowTheme.applyPressFeedback(btnSubmitDownload, fxOverlay, false);
+        submitWrap.addView(btnSubmitDownload, matchWrap());
+
+        submitSpinner = new ProgressBar(this);
+        submitSpinner.setVisibility(View.GONE);
+        FrameLayout.LayoutParams spLp = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER_VERTICAL | Gravity.END);
+        spLp.setMarginEnd(dp(16));
+        submitWrap.addView(submitSpinner, spLp);
+
+        LinearLayout.LayoutParams swLp = matchWrap();
+        swLp.topMargin = dp(12);
+        card.addView(submitWrap, swLp);
+
+        // Quick action row (Back + Try example)
+        LinearLayout helperRow = new LinearLayout(this);
+        helperRow.setOrientation(LinearLayout.HORIZONTAL);
+        helperRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams hrLp = matchWrap();
+        hrLp.topMargin = dp(12);
+
+        Button backBtn = makeBackButton();
+        helperRow.addView(backBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button exampleBtn = new Button(this);
+        exampleBtn.setText("Coba contoh");
+        exampleBtn.setAllCaps(false);
+        exampleBtn.setTextColor(ShadowTheme.RED2);
+        exampleBtn.setTextSize(12.5f);
+        exampleBtn.setTypeface(ShadowTheme.SANS_MEDIUM);
+        exampleBtn.setMinimumHeight(dp(44));
+        exampleBtn.setBackground(ShadowTheme.rippleSurface(Color.TRANSPARENT, 0, 0, dp(10), 0x22FF6277));
+        exampleBtn.setOnClickListener(v -> {
+            ToolCatalog.Tool t = ToolCatalog.get(activeView);
+            if (t.example != null && !t.example.isEmpty()) {
+                mediaInput.setText(t.example);
+                updateInputHints();
+                mediaInput.setSelection(mediaInput.getText().length());
+            }
+        });
+        LinearLayout.LayoutParams exLp = wrapWrap();
+        exLp.setMarginStart(dp(8));
+        helperRow.addView(exampleBtn, exLp);
+        card.addView(helperRow, hrLp);
+
+        view.addView(card, matchWrap());
+
+        // Notice banner
+        toolNotice = new TextView(this);
+        toolNotice.setTextSize(13f);
+        toolNotice.setPadding(dp(14), dp(12), dp(14), dp(12));
+        toolNotice.setVisibility(View.GONE);
+        toolNotice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        LinearLayout.LayoutParams noticeLp = matchWrap();
+        noticeLp.topMargin = dp(14);
+        view.addView(toolNotice, noticeLp);
+
+        // Result area
+        resultArea = new LinearLayout(this);
+        resultArea.setOrientation(LinearLayout.VERTICAL);
+        resultArea.setVisibility(View.GONE);
+        resultArea.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        LinearLayout.LayoutParams resLp = matchWrap();
+        resLp.topMargin = dp(16);
+        view.addView(resultArea, resLp);
+
+        // Supported platforms strip
+        emptyStateArea = new LinearLayout(this);
+        emptyStateArea.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams esLp = matchWrap();
+        esLp.topMargin = dp(20);
+        TextView stripLabel = new TextView(this);
+        stripLabel.setText("PLATFORM DIDUKUNG");
+        stripLabel.setTextColor(ShadowTheme.SUB_BRAND);
+        stripLabel.setTextSize(10f);
+        stripLabel.setLetterSpacing(0.14f);
+        stripLabel.setTypeface(ShadowTheme.SANS_BOLD);
+        emptyStateArea.addView(stripLabel);
+
+        LinearLayout chipRows = new LinearLayout(this);
+        chipRows.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams crLp = matchWrap();
+        crLp.topMargin = dp(10);
+
+        List<ToolCatalog.Tool> platforms = new ArrayList<>();
+        for (ToolCatalog.Tool t : ToolCatalog.TOOLS) {
+            if (!t.isSpecialView && !"auto".equals(t.id)) platforms.add(t);
+        }
+        for (int i = 0; i < platforms.size(); i += 3) {
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rLp = matchWrap();
+            rLp.bottomMargin = dp(8);
+            for (int j = 0; j < 3; j++) {
+                int idx = i + j;
+                LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (j > 0) cLp.setMarginStart(dp(6));
+                if (idx < platforms.size()) {
+                    ToolCatalog.Tool pt = platforms.get(idx);
+                    TextView chip = new TextView(this);
+                    chip.setText(pt.shortName);
+                    chip.setTextColor(ShadowTheme.TEXT_SOFT);
+                    chip.setTextSize(11.5f);
+                    chip.setGravity(Gravity.CENTER);
+                    chip.setMaxLines(1);
+                    chip.setEllipsize(TextUtils.TruncateAt.END);
+                    chip.setPadding(dp(6), dp(9), dp(6), dp(9));
+                    chip.setMinimumHeight(dp(40));
+                    chip.setBackground(ShadowTheme.rippleSurface(
+                            ShadowTheme.PANEL, ShadowTheme.LINE, dp(1), dp(10), 0x33FF6277));
+                    chip.setOnClickListener(v -> {
+                        applyViewImmediately(pt.id);
+                        mediaInput.requestFocus();
+                    });
+                    r.addView(chip, cLp);
+                } else {
+                    r.addView(new View(this), cLp);
                 }
             }
-            Map<String, String> respHeaders = new HashMap<>();
-            respHeaders.put("Access-Control-Allow-Origin", "*");
-            String cl = conn.getHeaderField("Content-Length");
-            if (cl != null) respHeaders.put("Content-Length", cl);
-            String cr = conn.getHeaderField("Content-Range");
-            if (cr != null) respHeaders.put("Content-Range", cr);
-            String ar = conn.getHeaderField("Accept-Ranges");
-            if (ar != null) respHeaders.put("Accept-Ranges", ar);
-            if ("1".equals(download)) {
-                String safe = name.isEmpty() ? "download" : name.replaceAll("[\\\\/:*?\"<>|]", "_");
-                respHeaders.put("Content-Disposition", "attachment; filename=\"" + safe + "\"");
-            }
-            InputStream is = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
-            String reason = status == 206 ? "Partial Content" : "OK";
-            return new WebResourceResponse(mime, encoding, status, reason, respHeaders, is);
-        } catch (Exception e) {
-            return null;
+            chipRows.addView(r, rLp);
+        }
+        emptyStateArea.addView(chipRows, crLp);
+        view.addView(emptyStateArea, esLp);
+
+        mediaInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) { updateInputHints(); }
+        });
+
+        view.addView(makeFooter(), matchWrap());
+        return view;
+    }
+
+    private LinearLayout buildAmpremView() {
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        view.addView(makeEyebrow("FITUR KHUSUS", false));
+
+        TextView h1 = new TextView(this);
+        h1.setText(ShadowTheme.accentTitle("Alight Motion ", "Premium", ""));
+        h1.setTextColor(ShadowTheme.TEXT);
+        h1.setTextSize(30f);
+        h1.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        h1.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams h1Lp = wrapWrap();
+        h1Lp.topMargin = dp(14);
+        h1Lp.bottomMargin = dp(8);
+        view.addView(h1, h1Lp);
+
+        TextView sub = new TextView(this);
+        sub.setText("Kirim magic link verifikasi ke email kamu, lalu tempel tautan sign-in dari Alight Creative untuk mengaktifkan status premium.");
+        sub.setTextColor(ShadowTheme.MUTED);
+        sub.setTextSize(13.5f);
+        sub.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sLp = matchWrap();
+        sLp.bottomMargin = dp(20);
+        view.addView(sub, sLp);
+
+        LinearLayout card = makeSubCard();
+
+        // Mode switcher + timer
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout seg = new LinearLayout(this);
+        seg.setOrientation(LinearLayout.HORIZONTAL);
+        seg.setPadding(dp(3), dp(3), dp(3), dp(3));
+        seg.setBackground(ShadowTheme.roundRect(ShadowTheme.LOADER_BG, ShadowTheme.LINE, dp(1), dp(10)));
+
+        btnAmpremGuided = makeSegButton("2 Langkah", true);
+        btnAmpremQuick = makeSegButton("Mode Cepat", false);
+        btnAmpremGuided.setOnClickListener(v -> {
+            ampremMode = "guided";
+            styleSegButton(btnAmpremGuided, true);
+            styleSegButton(btnAmpremQuick, false);
+            setAmpremStep(ampremExpiresAt > 0L ? 2 : 1);
+        });
+        btnAmpremQuick.setOnClickListener(v -> {
+            ampremMode = "quick";
+            styleSegButton(btnAmpremGuided, false);
+            styleSegButton(btnAmpremQuick, true);
+            setAmpremStep(2);
+        });
+        seg.addView(btnAmpremGuided, wrapWrap());
+        seg.addView(btnAmpremQuick, wrapWrap());
+        topRow.addView(seg, wrapWrap());
+
+        topRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+
+        ampremTimerBox = new LinearLayout(this);
+        ampremTimerBox.setOrientation(LinearLayout.HORIZONTAL);
+        ampremTimerBox.setGravity(Gravity.CENTER_VERTICAL);
+        ampremTimerBox.setPadding(dp(10), dp(6), dp(10), dp(6));
+        ampremTimerBox.setBackground(ShadowTheme.pill(ShadowTheme.GREEN_SOFT, ShadowTheme.GREEN_BORDER, dp(1)));
+        ampremTimerBox.setVisibility(View.GONE);
+        ampremCountdown = new TextView(this);
+        ampremCountdown.setText("05:00");
+        ampremCountdown.setTextColor(ShadowTheme.GREEN);
+        ampremCountdown.setTextSize(12f);
+        ampremCountdown.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        ampremTimerBox.addView(ampremCountdown);
+        topRow.addView(ampremTimerBox);
+        card.addView(topRow, matchWrap());
+
+        // Stepper
+        ampremStepper = new LinearLayout(this);
+        ampremStepper.setOrientation(LinearLayout.HORIZONTAL);
+        ampremStepper.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams stLp = matchWrap();
+        stLp.topMargin = dp(16);
+        stLp.bottomMargin = dp(14);
+
+        step1Circle = makeStepCircle("1");
+        step1Label = makeStepLabel("Kirim Magic Link");
+        View stepLine = new View(this);
+        stepLine.setBackgroundColor(ShadowTheme.LINE);
+        step2Circle = makeStepCircle("2");
+        step2Label = makeStepLabel("Verifikasi & Klaim");
+
+        ampremStepper.addView(step1Circle, new LinearLayout.LayoutParams(dp(26), dp(26)));
+        LinearLayout.LayoutParams l1Lp = wrapWrap();
+        l1Lp.setMarginStart(dp(6));
+        ampremStepper.addView(step1Label, l1Lp);
+        LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(0, dp(1), 1f);
+        lineLp.setMargins(dp(8), 0, dp(8), 0);
+        ampremStepper.addView(stepLine, lineLp);
+        ampremStepper.addView(step2Circle, new LinearLayout.LayoutParams(dp(26), dp(26)));
+        LinearLayout.LayoutParams l2Lp = wrapWrap();
+        l2Lp.setMarginStart(dp(6));
+        ampremStepper.addView(step2Label, l2Lp);
+        card.addView(ampremStepper, stLp);
+
+        // Step 1 Form
+        ampremFormLink = new LinearLayout(this);
+        ampremFormLink.setOrientation(LinearLayout.VERTICAL);
+        ampremFormLink.addView(makeFieldLabel("Email Alight Motion"));
+        ampremEmail = makeInputField("nama@gmail.com", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 1);
+        ampremFormLink.addView(ampremEmail, matchWrap());
+
+        FrameLayout sendWrap = new FrameLayout(this);
+        btnAmpremSend = new Button(this);
+        btnAmpremSend.setText("Kirim Magic Link");
+        btnAmpremSend.setAllCaps(false);
+        btnAmpremSend.setTextColor(Color.WHITE);
+        btnAmpremSend.setTextSize(14f);
+        btnAmpremSend.setTypeface(ShadowTheme.SANS_BOLD);
+        btnAmpremSend.setMinimumHeight(dp(48));
+        btnAmpremSend.setBackground(ShadowTheme.primaryButtonDrawable(this));
+        btnAmpremSend.setOnClickListener(v -> submitAmpremLink());
+        ShadowTheme.applyPressFeedback(btnAmpremSend, fxOverlay, false);
+        sendWrap.addView(btnAmpremSend, matchWrap());
+        ampremSendSpinner = new ProgressBar(this);
+        ampremSendSpinner.setVisibility(View.GONE);
+        FrameLayout.LayoutParams s1Lp = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER_VERTICAL | Gravity.END);
+        s1Lp.setMarginEnd(dp(14));
+        sendWrap.addView(ampremSendSpinner, s1Lp);
+        LinearLayout.LayoutParams sw1Lp = matchWrap();
+        sw1Lp.topMargin = dp(12);
+        ampremFormLink.addView(sendWrap, sw1Lp);
+        card.addView(ampremFormLink, matchWrap());
+
+        // Step 2 Form
+        ampremFormClaim = new LinearLayout(this);
+        ampremFormClaim.setOrientation(LinearLayout.VERTICAL);
+        ampremFormClaim.setVisibility(View.GONE);
+        ampremFormClaim.addView(makeFieldLabel("Email Terdaftar"));
+        ampremEmailConfirm = makeInputField("nama@gmail.com", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 1);
+        ampremFormClaim.addView(ampremEmailConfirm, matchWrap());
+
+        TextView linkLbl = makeFieldLabel("Link \"Sign in to Alight Creative\"");
+        LinearLayout.LayoutParams llLp = matchWrap();
+        llLp.topMargin = dp(10);
+        ampremFormClaim.addView(linkLbl, llLp);
+        ampremLink = makeInputField("https://alight-creative.firebaseapp.com/__/auth/action?...", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, 3);
+        ampremFormClaim.addView(ampremLink, matchWrap());
+
+        TextView hint = new TextView(this);
+        hint.setText("Cek inbox atau folder spam email kamu, lalu salin URL lengkap tombol sign-in.");
+        hint.setTextColor(ShadowTheme.MUTED);
+        hint.setTextSize(11.5f);
+        LinearLayout.LayoutParams hLp = matchWrap();
+        hLp.topMargin = dp(6);
+        ampremFormClaim.addView(hint, hLp);
+
+        FrameLayout claimWrap = new FrameLayout(this);
+        btnAmpremClaim = new Button(this);
+        btnAmpremClaim.setText("Verifikasi & Klaim Premium");
+        btnAmpremClaim.setAllCaps(false);
+        btnAmpremClaim.setTextColor(ShadowTheme.LOADER_BG);
+        btnAmpremClaim.setTextSize(14f);
+        btnAmpremClaim.setTypeface(ShadowTheme.SANS_BOLD);
+        btnAmpremClaim.setMinimumHeight(dp(48));
+        btnAmpremClaim.setBackground(ShadowTheme.tealButtonDrawable(this));
+        btnAmpremClaim.setOnClickListener(v -> submitAmpremClaim());
+        ShadowTheme.applyPressFeedback(btnAmpremClaim, fxOverlay, true);
+        claimWrap.addView(btnAmpremClaim, matchWrap());
+        ampremClaimSpinner = new ProgressBar(this);
+        ampremClaimSpinner.setVisibility(View.GONE);
+        FrameLayout.LayoutParams s2Lp = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER_VERTICAL | Gravity.END);
+        s2Lp.setMarginEnd(dp(14));
+        claimWrap.addView(ampremClaimSpinner, s2Lp);
+        LinearLayout.LayoutParams cwLp = matchWrap();
+        cwLp.topMargin = dp(12);
+        ampremFormClaim.addView(claimWrap, cwLp);
+
+        Button cancelBtn = new Button(this);
+        cancelBtn.setText("Batalkan Sesi");
+        cancelBtn.setAllCaps(false);
+        cancelBtn.setTextColor(ShadowTheme.TEXT_SOFT);
+        cancelBtn.setTextSize(13f);
+        cancelBtn.setMinimumHeight(dp(44));
+        cancelBtn.setBackground(ShadowTheme.rippleSurface(
+                ShadowTheme.PANEL_ELEVATED, ShadowTheme.LINE, dp(1), dp(10), 0x22FFFFFF));
+        cancelBtn.setOnClickListener(v -> cancelAmpremSession());
+        LinearLayout.LayoutParams cbLp = matchWrap();
+        cbLp.topMargin = dp(8);
+        ampremFormClaim.addView(cancelBtn, cbLp);
+
+        card.addView(ampremFormClaim, matchWrap());
+
+        // Feedback banner
+        ampremFeedback = new TextView(this);
+        ampremFeedback.setTextSize(13f);
+        ampremFeedback.setPadding(dp(12), dp(10), dp(12), dp(10));
+        ampremFeedback.setVisibility(View.GONE);
+        ampremFeedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        LinearLayout.LayoutParams fbLp = matchWrap();
+        fbLp.topMargin = dp(12);
+        card.addView(ampremFeedback, fbLp);
+
+        LinearLayout.LayoutParams backLp = matchWrap();
+        backLp.topMargin = dp(14);
+        card.addView(makeBackButton(), backLp);
+
+        view.addView(card, matchWrap());
+        view.addView(makeFooter(), matchWrap());
+        setAmpremStep(1);
+        return view;
+    }
+
+    private LinearLayout buildHistoryView() {
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        view.addView(makeEyebrow("LOKAL", false));
+
+        TextView h1 = new TextView(this);
+        h1.setText(ShadowTheme.accentTitle("Riwayat ", "Unduhan", ""));
+        h1.setTextColor(ShadowTheme.TEXT);
+        h1.setTextSize(30f);
+        h1.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        h1.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams h1Lp = wrapWrap();
+        h1Lp.topMargin = dp(14);
+        h1Lp.bottomMargin = dp(6);
+        view.addView(h1, h1Lp);
+
+        TextView sub = new TextView(this);
+        sub.setText("Daftar tautan yang pernah kamu proses disimpan lokal di perangkat ini.");
+        sub.setTextColor(ShadowTheme.MUTED);
+        sub.setTextSize(13.5f);
+        sub.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sLp = matchWrap();
+        sLp.bottomMargin = dp(16);
+        view.addView(sub, sLp);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.addView(makeBackButton(), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button clearAll = new Button(this);
+        clearAll.setText("Hapus Semua");
+        clearAll.setAllCaps(false);
+        clearAll.setTextColor(ShadowTheme.RED2);
+        clearAll.setTextSize(13f);
+        clearAll.setTypeface(ShadowTheme.SANS_MEDIUM);
+        clearAll.setMinimumHeight(dp(44));
+        clearAll.setBackground(ShadowTheme.rippleSurface(
+                ShadowTheme.ERR_SOFT, ShadowTheme.ERR_BORDER, dp(1), dp(11), 0x33FF6277));
+        clearAll.setOnClickListener(v -> {
+            prefs.edit().remove(KEY_HISTORY).apply();
+            renderHistory();
+            toast("Riwayat dibersihkan", "success");
+        });
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        cLp.setMarginStart(dp(8));
+        actions.addView(clearAll, cLp);
+        LinearLayout.LayoutParams aLp = matchWrap();
+        aLp.bottomMargin = dp(14);
+        view.addView(actions, aLp);
+
+        historyList = new LinearLayout(this);
+        historyList.setOrientation(LinearLayout.VERTICAL);
+        view.addView(historyList, matchWrap());
+
+        view.addView(makeFooter(), matchWrap());
+        return view;
+    }
+
+    // Navigation & Sidebar
+    private void setSidebarOpen(boolean open) {
+        if (sidebarOpen == open) return;
+        sidebarOpen = open;
+        int w = sidebar.getWidth() > 0 ? sidebar.getWidth() : dp(290);
+        menuToggleIcon.setIconName(open ? "close" : "menu");
+        ambientBg.setPaused(open);
+
+        if (open) {
+            scrim.setVisibility(View.VISIBLE);
+            sidebar.setVisibility(View.VISIBLE);
+            scrim.animate().alpha(1f).setDuration(220L).start();
+            sidebar.animate().translationX(0f).setDuration(260L).setInterpolator(new DecelerateInterpolator()).start();
+        } else {
+            scrim.animate().alpha(0f).setDuration(200L).withEndAction(() -> scrim.setVisibility(View.GONE)).start();
+            sidebar.animate().translationX(-w).setDuration(220L).withEndAction(() -> sidebar.setVisibility(View.GONE)).start();
         }
     }
 
-    private boolean isDisallowedProxyTarget(String targetUrl) {
+    private void navigateTo(String viewId) {
+        if (viewId == null) return;
+        if (viewId.equals(activeView)) {
+            setSidebarOpen(false);
+            mainScroll.smoothScrollTo(0, 0);
+            return;
+        }
+        if (navPending) return;
+        navPending = true;
+        setSidebarOpen(false);
+        hideKeyboard();
+
+        ambientBg.setPaused(true);
+        loaderOverlay.show(LoaderOverlayView.MODE_NAV, NAV_LOAD_MS, () -> {
+            applyViewImmediately(viewId);
+            navPending = false;
+            if (!sidebarOpen) ambientBg.setPaused(false);
+        });
+    }
+
+    private void applyViewImmediately(String viewId) {
+        activeView = ToolCatalog.get(viewId).id;
+        boolean isHome = "home".equals(activeView);
+        ambientBg.setSubpage(!isHome);
+
+        // Highlight active sidebar item
+        for (Map.Entry<String, View> e : sidebarItemViews.entrySet()) {
+            String id = e.getKey();
+            boolean act = id.equals(activeView);
+            e.getValue().setBackground(act
+                    ? ShadowTheme.roundRect(ShadowTheme.RED_SOFT, ShadowTheme.RED_BORDER, dp(1), dp(11))
+                    : ShadowTheme.rippleSurface(Color.TRANSPARENT, 0, 0, dp(11), 0x1AFFFFFF));
+            ShadowIconView ico = sidebarItemIcons.get(id);
+            TextView lbl = sidebarItemLabels.get(id);
+            if (ico != null) ico.setIconColor(act ? ShadowTheme.RED_ICON : ShadowTheme.MUTED);
+            if (lbl != null) lbl.setTextColor(act ? Color.WHITE : ShadowTheme.TEXT_NAV);
+        }
+
+        homeView.setVisibility(View.GONE);
+        downloaderView.setVisibility(View.GONE);
+        ampremView.setVisibility(View.GONE);
+        historyView.setVisibility(View.GONE);
+
+        if ("home".equals(activeView)) {
+            homeView.setVisibility(View.VISIBLE);
+        } else if ("amprem".equals(activeView)) {
+            ampremView.setVisibility(View.VISIBLE);
+            checkAmpremSession();
+        } else if ("history".equals(activeView)) {
+            historyView.setVisibility(View.VISIBLE);
+            renderHistory();
+        } else {
+            ToolCatalog.Tool tool = ToolCatalog.get(activeView);
+            downloaderView.setVisibility(View.VISIBLE);
+            toolEyebrowText.setText(tool.category);
+            toolTitle.setText(ShadowTheme.accentTitle(tool.titlePrefix, tool.titleAccent, ""));
+            toolSubtitle.setText(tool.description);
+            mediaInput.setHint(tool.placeholder);
+            showNotice(null, "info");
+            resultArea.setVisibility(View.GONE);
+            resultArea.removeAllViews();
+            emptyStateArea.setVisibility(View.VISIBLE);
+            updateInputHints();
+        }
+        mainScroll.scrollTo(0, 0);
+    }
+
+    private void updateInputHints() {
+        String val = mediaInput.getText() == null ? "" : mediaInput.getText().toString().trim();
+        btnClearInput.setVisibility(val.isEmpty() ? View.GONE : View.VISIBLE);
+
+        if ("auto".equals(activeView) && !val.isEmpty()) {
+            String det = ToolCatalog.detectPlatformClient(val);
+            if (det != null) {
+                ToolCatalog.Tool t = ToolCatalog.get(det);
+                String extra = "";
+                if ("youtube".equals(det) && val.toLowerCase(Locale.US).contains("music.youtube.com")) {
+                    extra = " (YT Music · MP3)";
+                } else if ("youtube".equals(det) && val.contains("list=")) {
+                    extra = " (parameter playlist terdeteksi)";
+                }
+                detectBar.setText("Terdeteksi: " + t.name + extra);
+                detectBar.setVisibility(View.VISIBLE);
+            } else {
+                detectBar.setVisibility(View.GONE);
+            }
+        } else {
+            detectBar.setVisibility(View.GONE);
+        }
+        renderComposerOptions(val);
+    }
+
+    private void renderComposerOptions(String inputVal) {
+        String effective = "auto".equals(activeView) ? ToolCatalog.detectPlatformClient(inputVal) : activeView;
+        composerOptions.removeAllViews();
+
+        if ("youtube".equals(effective) || "ytmusic".equals(effective)) {
+            boolean isMusic = inputVal != null && inputVal.toLowerCase(Locale.US).contains("music.youtube.com");
+            if (isMusic) ytFormat = "mp3";
+            composerOptions.setVisibility(View.VISIBLE);
+
+            // Format row
+            LinearLayout fmtRow = makeOptRow("FORMAT");
+            Button bMp4 = makeSegButton("MP4 Video", "mp4".equals(ytFormat));
+            bMp4.setEnabled(!isMusic);
+            bMp4.setOnClickListener(v -> { ytFormat = "mp4"; renderComposerOptions(mediaInput.getText().toString()); });
+            Button bMp3 = makeSegButton("MP3 Audio", "mp3".equals(ytFormat));
+            bMp3.setOnClickListener(v -> { ytFormat = "mp3"; renderComposerOptions(mediaInput.getText().toString()); });
+            LinearLayout fmtSeg = makeSegGroup();
+            fmtSeg.addView(bMp4);
+            fmtSeg.addView(bMp3);
+            fmtRow.addView(fmtSeg);
+            composerOptions.addView(fmtRow, matchWrap());
+
+            // Mode row
+            LinearLayout modeRow = makeOptRow("MODE");
+            LinearLayout modeSeg = makeSegGroup();
+            for (String m : new String[]{"auto", "single", "playlist"}) {
+                String lbl = "auto".equals(m) ? "Auto" : "single".equals(m) ? "Single" : "Playlist";
+                Button b = makeSegButton(lbl, m.equals(ytMode));
+                b.setOnClickListener(v -> { ytMode = m; renderComposerOptions(mediaInput.getText().toString()); });
+                modeSeg.addView(b);
+            }
+            modeRow.addView(modeSeg);
+            LinearLayout.LayoutParams mrLp = matchWrap();
+            mrLp.topMargin = dp(8);
+            composerOptions.addView(modeRow, mrLp);
+
+            // Limit Spinner
+            LinearLayout limRow = makeOptRow("MAKS PLAYLIST");
+            Spinner spinner = new Spinner(this);
+            Integer[] limits = {5, 10, 15, 25};
+            String[] labels = {"5 item", "10 item", "15 item", "25 item"};
+            ArrayAdapter<String> adapter = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, labels) {
+                @Override
+                public View getView(int position, View convertView, ViewGroup parent) {
+                    TextView tv = (TextView) super.getView(position, convertView, parent);
+                    tv.setTextColor(ShadowTheme.TEXT);
+                    tv.setTextSize(13f);
+                    return tv;
+                }
+            };
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            spinner.setAdapter(adapter);
+            int selIdx = 2;
+            for (int i = 0; i < limits.length; i++) if (limits[i] == ytLimit) selIdx = i;
+            spinner.setSelection(selIdx);
+            spinner.setBackground(ShadowTheme.roundRect(ShadowTheme.LOADER_BG, ShadowTheme.LINE, dp(1), dp(8)));
+            spinner.setPadding(dp(8), dp(6), dp(8), dp(6));
+            spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) { ytLimit = limits[pos]; }
+                @Override public void onNothingSelected(AdapterView<?> parent) {}
+            });
+            limRow.addView(spinner);
+            LinearLayout.LayoutParams lrLp = matchWrap();
+            lrLp.topMargin = dp(8);
+            composerOptions.addView(limRow, lrLp);
+            return;
+        }
+
+        if ("spotify".equals(effective)) {
+            composerOptions.setVisibility(View.VISIBLE);
+            LinearLayout spRow = makeOptRow("MODE SPOTIFY");
+            LinearLayout seg = makeSegGroup();
+            Button bAuto = makeSegButton("Unduh / Play", "auto".equals(spMode));
+            bAuto.setOnClickListener(v -> { spMode = "auto"; renderComposerOptions(mediaInput.getText().toString()); });
+            Button bSearch = makeSegButton("Cari Lagu", "search".equals(spMode));
+            bSearch.setOnClickListener(v -> { spMode = "search"; renderComposerOptions(mediaInput.getText().toString()); });
+            seg.addView(bAuto);
+            seg.addView(bSearch);
+            spRow.addView(seg);
+            composerOptions.addView(spRow, matchWrap());
+            return;
+        }
+
+        composerOptions.setVisibility(View.GONE);
+    }
+
+    // Download API Flow
+    private void submitDownload() {
+        if (isProcessing) return;
+        String input = mediaInput.getText() == null ? "" : mediaInput.getText().toString().trim();
+        if (input.isEmpty()) {
+            showNotice("Masukkan URL atau kata kunci terlebih dahulu.", "warn");
+            mediaInput.requestFocus();
+            return;
+        }
+        hideKeyboard();
+
+        String platform = "auto".equals(activeView) ? "auto" : activeView;
+        String mode = ("youtube".equals(platform) || "ytmusic".equals(platform)) ? ytMode
+                : "spotify".equals(platform) ? spMode : "auto";
+
+        isProcessing = true;
+        btnSubmitDownload.setEnabled(false);
+        btnSubmitDownload.setText("Memproses...");
+        submitSpinner.setVisibility(View.VISIBLE);
+        showNotice(null, "info");
+        emptyStateArea.setVisibility(View.GONE);
+        resultArea.removeAllViews();
+        resultArea.setVisibility(View.VISIBLE);
+        resultArea.addView(makeLoadingCard("Mengambil metadata & tautan media..."));
+
+        apiExecutor.execute(() -> {
+            try {
+                JSONObject req = new JSONObject()
+                        .put("platform", platform)
+                        .put("input", input)
+                        .put("format", ytFormat)
+                        .put("mode", mode)
+                        .put("limit", ytLimit);
+                ShadowApi.ApiResponse res = ShadowApi.handleRequest("POST", "/api/download", req.toString());
+                JSONObject json = new JSONObject(res.body != null ? res.body : "{}");
+                mainHandler.post(() -> {
+                    isProcessing = false;
+                    btnSubmitDownload.setEnabled(true);
+                    btnSubmitDownload.setText("Proses");
+                    submitSpinner.setVisibility(View.GONE);
+
+                    if (res.status >= 400 || !json.optBoolean("ok", false)) {
+                        resultArea.setVisibility(View.GONE);
+                        emptyStateArea.setVisibility(View.VISIBLE);
+                        showNotice(json.optString("error", "Gagal memproses permintaan."), "error");
+                        return;
+                    }
+
+                    JSONObject data = json.optJSONObject("data");
+                    if (data != null) {
+                        renderResult(data);
+                        pushHistory(
+                                json.optString("platform", platform),
+                                data.optString("title", input),
+                                input,
+                                data.optString("kind", "single")
+                        );
+                    }
+                });
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    isProcessing = false;
+                    btnSubmitDownload.setEnabled(true);
+                    btnSubmitDownload.setText("Proses");
+                    submitSpinner.setVisibility(View.GONE);
+                    resultArea.setVisibility(View.GONE);
+                    emptyStateArea.setVisibility(View.VISIBLE);
+                    showNotice("Terjadi kesalahan: " + e.getMessage(), "error");
+                });
+            }
+        });
+    }
+
+    private void renderResult(JSONObject data) {
+        resultArea.removeAllViews();
+        resultArea.setVisibility(View.VISIBLE);
+        emptyStateArea.setVisibility(View.GONE);
+
+        String notice = data.optString("notice", "");
+        if (!notice.isEmpty()) {
+            showNotice(notice, "info");
+        } else if (data.optBoolean("switchedToMp3", false)) {
+            showNotice("Link YouTube Music hanya mendukung audio MP3. Otomatis dialihkan ke MP3.", "info");
+        }
+
+        String kind = data.optString("kind", "single");
+        if ("search".equals(kind)) {
+            renderSearchResult(data);
+        } else if ("playlist".equals(kind)) {
+            renderPlaylistResult(data);
+        } else if ("file".equals(kind)) {
+            renderFileResult(data);
+        } else if ("gallery".equals(kind)) {
+            renderGalleryResult(data);
+        } else {
+            renderSingleResult(data);
+        }
+    }
+
+    private void renderSingleResult(JSONObject data) {
+        JSONArray media = data.optJSONArray("media");
+        JSONObject audio = data.optJSONObject("audio");
+        JSONObject primary = (media != null && media.length() > 0) ? media.optJSONObject(0) : audio;
+
+        LinearLayout card = makeSubCard();
+        if (primary == null) {
+            if (data.optBoolean("isHlsOnly", false) && !data.optString("sourceUrl").isEmpty()) {
+                card.addView(makeResultTitle(data.optString("title")));
+                card.addView(makeResultSub("Track ini hanya tersedia dalam stream HLS dari SoundCloud."));
+                card.addView(makeSecondaryButton("Buka di SoundCloud", v -> openExternalUrl(data.optString("sourceUrl"))));
+            } else {
+                showNotice("Tidak ada media yang dapat ditampilkan.", "error");
+                return;
+            }
+            resultArea.addView(card, matchWrap());
+            return;
+        }
+
+        String type = primary.optString("type", "video");
+        String title = data.optString("title", "Media");
+        String previewUrl = primary.optString("previewUrl", primary.optString("url"));
+        String dlUrl = primary.optString("proxyUrl", primary.optString("url"));
+        String fn = primary.optString("filename", "shadowtools_media");
+
+        // Thumbnail preview
+        String thumb = data.optString("thumbnail", "");
+        if (!thumb.isEmpty() || "image".equals(type)) {
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(ShadowTheme.roundRect(ShadowTheme.LOADER_BG, ShadowTheme.LINE, dp(1), dp(12)));
+            iv.setContentDescription("Pratinjau " + title);
+            LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(195));
+            ivLp.bottomMargin = dp(14);
+            card.addView(iv, ivLp);
+            loadThumbInto(iv, thumb.isEmpty() ? previewUrl : thumb);
+
+            iv.setOnClickListener(v -> {
+                if ("image".equals(type)) {
+                    MediaPreviewDialog.showImage(this, imageExecutor, previewUrl, fn, title,
+                            () -> startNativeDownload(dlUrl, fn, null));
+                } else if ("audio".equals(type)) {
+                    MediaPreviewDialog.showAudio(this, previewUrl, fn, title,
+                            () -> startNativeDownload(dlUrl, fn, null));
+                } else {
+                    MediaPreviewDialog.showVideo(this, previewUrl, fn, title,
+                            () -> startNativeDownload(dlUrl, fn, null));
+                }
+            });
+        }
+
+        // Tag row
+        LinearLayout tags = new LinearLayout(this);
+        tags.setOrientation(LinearLayout.HORIZONTAL);
+        tags.addView(makeTag(data.optString("platform", "media"), false));
+        String fmt = data.optString("format", "");
+        if (!fmt.isEmpty()) tags.addView(makeTag(fmt.toUpperCase(Locale.US), true));
+        String dur = data.optString("duration", "");
+        if (!dur.isEmpty() && !"-".equals(dur)) tags.addView(makeTag(dur, false));
+        card.addView(tags, wrapWrap());
+
+        card.addView(makeResultTitle(title));
+        card.addView(makeResultSub(data.optString("author", "")));
+
+        // Primary Download + Preview row
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams brLp = matchWrap();
+        brLp.topMargin = dp(14);
+
+        Button btnDl = makePrimaryButton("Unduh " + primary.optString("label", "Media"),
+                v -> startNativeDownload(dlUrl, fn, null));
+        btnRow.addView(btnDl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button btnPrev = makeSecondaryButton("image".equals(type) ? "Lihat" : "Putar", v -> {
+            if ("image".equals(type)) {
+                MediaPreviewDialog.showImage(this, imageExecutor, previewUrl, fn, title,
+                        () -> startNativeDownload(dlUrl, fn, null));
+            } else if ("audio".equals(type)) {
+                MediaPreviewDialog.showAudio(this, previewUrl, fn, title,
+                        () -> startNativeDownload(dlUrl, fn, null));
+            } else {
+                MediaPreviewDialog.showVideo(this, previewUrl, fn, title,
+                        () -> startNativeDownload(dlUrl, fn, null));
+            }
+        });
+        LinearLayout.LayoutParams pvLp = wrapWrap();
+        pvLp.setMarginStart(dp(8));
+        btnRow.addView(btnPrev, pvLp);
+        card.addView(btnRow, brLp);
+
+        // Alt qualities
+        if (media != null && media.length() > 1) {
+            for (int i = 1; i < media.length(); i++) {
+                JSONObject alt = media.optJSONObject(i);
+                if (alt == null) continue;
+                String altUrl = alt.optString("proxyUrl", alt.optString("url"));
+                String altFn = alt.optString("filename", fn);
+                Button altBtn = makeSecondaryButton("Unduh " + alt.optString("label", alt.optString("quality", "Alt")),
+                        v -> startNativeDownload(altUrl, altFn, null));
+                LinearLayout.LayoutParams aLp = matchWrap();
+                aLp.topMargin = dp(8);
+                card.addView(altBtn, aLp);
+            }
+        }
+
+        if (!"audio".equals(type) && audio != null) {
+            String aUrl = audio.optString("proxyUrl", audio.optString("url"));
+            String aFn = audio.optString("filename", "audio.mp3");
+            Button aBtn = makeSecondaryButton("Unduh Audio (MP3)", v -> startNativeDownload(aUrl, aFn, null));
+            LinearLayout.LayoutParams aLp = matchWrap();
+            aLp.topMargin = dp(8);
+            card.addView(aBtn, aLp);
+        }
+
+        // Utility row (Copy + Source / Playlist)
+        LinearLayout utilRow = new LinearLayout(this);
+        utilRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams uLp = matchWrap();
+        uLp.topMargin = dp(8);
+
+        Button copyBtn = makeSecondaryButton("Salin Link", v -> copyToClipboard(primary.optString("url")));
+        utilRow.addView(copyBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (!data.optString("sourceUrl").isEmpty()) {
+            Button srcBtn = makeSecondaryButton("Sumber Asli", v -> openExternalUrl(data.optString("sourceUrl")));
+            LinearLayout.LayoutParams srcLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            srcLp.setMarginStart(dp(8));
+            utilRow.addView(srcBtn, srcLp);
+        }
+        card.addView(utilRow, uLp);
+
+        if (data.optBoolean("hasPlaylistAlso", false) && !data.optString("sourceUrl").isEmpty()) {
+            Button plBtn = makeSecondaryButton("Muat sebagai Playlist", v -> {
+                ytMode = "playlist";
+                mediaInput.setText(data.optString("sourceUrl"));
+                updateInputHints();
+                submitDownload();
+            });
+            LinearLayout.LayoutParams plLp = matchWrap();
+            plLp.topMargin = dp(8);
+            card.addView(plBtn, plLp);
+        }
+
+        resultArea.addView(card, matchWrap());
+    }
+
+    private void renderGalleryResult(JSONObject data) {
+        JSONArray items = data.optJSONArray("media");
+        if (items == null) items = new JSONArray();
+        LinearLayout card = makeSubCard();
+
+        card.addView(makeTag(data.optString("platform", "gallery") + " · " + items.length() + " media", true));
+        card.addView(makeResultTitle(data.optString("title", "Galeri")));
+        card.addView(makeResultSub(data.optString("author", "")));
+
+        final JSONArray finalItems = items;
+        Button dlAll = makePrimaryButton("Unduh Semua (" + items.length() + ")", v -> {
+            for (int i = 0; i < finalItems.length(); i++) {
+                JSONObject it = finalItems.optJSONObject(i);
+                if (it == null) continue;
+                final String url = it.optString("proxyUrl", it.optString("url"));
+                final String fn = it.optString("filename", "slide_" + (i + 1));
+                mainHandler.postDelayed(() -> startNativeDownload(url, fn, null), i * 350L);
+            }
+            toast("Mengunduh " + finalItems.length() + " file...", "success");
+        });
+        LinearLayout.LayoutParams daLp = matchWrap();
+        daLp.topMargin = dp(12);
+        card.addView(dlAll, daLp);
+
+        JSONObject audio = data.optJSONObject("audio");
+        if (audio != null) {
+            Button aBtn = makeSecondaryButton("Unduh Audio",
+                    v -> startNativeDownload(audio.optString("proxyUrl", audio.optString("url")), audio.optString("filename", "audio.mp3"), null));
+            LinearLayout.LayoutParams aLp = matchWrap();
+            aLp.topMargin = dp(8);
+            card.addView(aBtn, aLp);
+        }
+
+        // 2-col thumbnail grid
+        for (int i = 0; i < items.length(); i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rLp = matchWrap();
+            rLp.topMargin = dp(10);
+            row.addView(makeGalleryCell(items.optJSONObject(i), i), makeGridCellLp(true));
+            if (i + 1 < items.length()) {
+                row.addView(makeGalleryCell(items.optJSONObject(i + 1), i + 1), makeGridCellLp(false));
+            } else {
+                row.addView(new View(this), makeGridCellLp(false));
+            }
+            card.addView(row, rLp);
+        }
+
+        resultArea.addView(card, matchWrap());
+    }
+
+    private View makeGalleryCell(JSONObject item, int idx) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setPadding(dp(6), dp(6), dp(6), dp(8));
+        cell.setBackground(ShadowTheme.roundRect(ShadowTheme.LOADER_BG, ShadowTheme.LINE, dp(1), dp(10)));
+        if (item == null) return cell;
+
+        String pUrl = item.optString("previewUrl", item.optString("url"));
+        String dUrl = item.optString("proxyUrl", item.optString("url"));
+        String fn = item.optString("filename", "slide_" + (idx + 1));
+        String type = item.optString("type", "image");
+
+        ImageView iv = new ImageView(this);
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        iv.setBackgroundColor(ShadowTheme.PANEL_ELEVATED);
+        cell.addView(iv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)));
+        if ("image".equals(type)) loadThumbInto(iv, pUrl);
+        iv.setOnClickListener(v -> {
+            if ("video".equals(type)) {
+                MediaPreviewDialog.showVideo(this, pUrl, fn, item.optString("label", "Video"),
+                        () -> startNativeDownload(dUrl, fn, null));
+            } else {
+                MediaPreviewDialog.showImage(this, imageExecutor, pUrl, fn, item.optString("label", "Slide"),
+                        () -> startNativeDownload(dUrl, fn, null));
+            }
+        });
+
+        Button dl = makeSecondaryButton("Unduh #" + (idx + 1), v -> startNativeDownload(dUrl, fn, null));
+        LinearLayout.LayoutParams dlLp = matchWrap();
+        dlLp.topMargin = dp(6);
+        cell.addView(dl, dlLp);
+        return cell;
+    }
+
+    private void renderSearchResult(JSONObject data) {
+        JSONArray items = data.optJSONArray("items");
+        if (items == null) items = new JSONArray();
+        LinearLayout card = makeSubCard();
+        card.addView(makeTag(data.optString("platform", "search"), false));
+        card.addView(makeResultTitle("Hasil: \"" + data.optString("query") + "\""));
+        card.addView(makeResultSub(items.length() + " hasil ditemukan — ketuk Unduh untuk memproses."));
+
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject it = items.optJSONObject(i);
+            if (it == null) continue;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(10), dp(10), dp(10), dp(10));
+            row.setBackground(ShadowTheme.roundRect(ShadowTheme.LOADER_BG, ShadowTheme.LINE, dp(1), dp(10)));
+            LinearLayout.LayoutParams rLp = matchWrap();
+            rLp.topMargin = dp(8);
+
+            String thumb = it.optString("thumbnail", "");
+            if (!thumb.isEmpty()) {
+                ImageView iv = new ImageView(this);
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(dp(50), dp(50));
+                ivLp.setMarginEnd(dp(10));
+                row.addView(iv, ivLp);
+                loadThumbInto(iv, thumb);
+            }
+
+            LinearLayout meta = new LinearLayout(this);
+            meta.setOrientation(LinearLayout.VERTICAL);
+            TextView tvTitle = new TextView(this);
+            tvTitle.setText(it.optString("title", "Item"));
+            tvTitle.setTextColor(ShadowTheme.TEXT);
+            tvTitle.setTextSize(13f);
+            tvTitle.setTypeface(ShadowTheme.SANS_BOLD);
+            tvTitle.setMaxLines(2);
+            tvTitle.setEllipsize(TextUtils.TruncateAt.END);
+            meta.addView(tvTitle);
+            TextView tvSub = new TextView(this);
+            tvSub.setText(it.optString("author", "") + (it.optString("duration").isEmpty() ? "" : " · " + it.optString("duration")));
+            tvSub.setTextColor(ShadowTheme.MUTED);
+            tvSub.setTextSize(11.5f);
+            meta.addView(tvSub);
+            row.addView(meta, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            String targetUrl = it.optString("url");
+            String plat = data.optString("platform", "auto");
+            Button btn = makePrimaryButton("Unduh", v -> {
+                applyViewImmediately(plat);
+                mediaInput.setText(targetUrl);
+                if ("spotify".equals(plat)) spMode = "auto";
+                updateInputHints();
+                submitDownload();
+            });
+            LinearLayout.LayoutParams bLp = wrapWrap();
+            bLp.setMarginStart(dp(8));
+            row.addView(btn, bLp);
+
+            card.addView(row, rLp);
+        }
+        resultArea.addView(card, matchWrap());
+    }
+
+    private void renderPlaylistResult(JSONObject data) {
+        JSONArray items = data.optJSONArray("items");
+        if (items == null) items = new JSONArray();
+        boolean isYt = "youtube".equals(data.optString("platform")) || "ytmusic".equals(data.optString("platform"));
+        boolean isMusic = data.optBoolean("isMusic", false);
+
+        LinearLayout card = makeSubCard();
+        card.addView(makeTag(data.optString("platform") + " · Playlist · " + items.length() + " item", true));
+        card.addView(makeResultTitle(data.optString("title", "Playlist")));
+        card.addView(makeResultSub(data.optString("author", "")));
+
+        if (data.optBoolean("hasVideoAlso", false) && !data.optString("sourceUrl").isEmpty()) {
+            Button oneBtn = makeSecondaryButton("Unduh 1 Video Saja", v -> {
+                ytMode = "single";
+                mediaInput.setText(data.optString("sourceUrl"));
+                updateInputHints();
+                submitDownload();
+            });
+            LinearLayout.LayoutParams obLp = matchWrap();
+            obLp.topMargin = dp(10);
+            card.addView(oneBtn, obLp);
+        }
+
+        List<CheckBox> checks = new ArrayList<>();
+        TextView progText = new TextView(this);
+        progText.setTextColor(ShadowTheme.MUTED);
+        progText.setTextSize(12f);
+        ProgressBar progBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progBar.setMax(100);
+        LinearLayout progBox = new LinearLayout(this);
+        progBox.setOrientation(LinearLayout.VERTICAL);
+        progBox.setVisibility(View.GONE);
+        progBox.addView(progText);
+        progBox.addView(progBar, matchWrap());
+
+        if (isYt) {
+            CheckBox selectAll = new CheckBox(this);
+            selectAll.setText("Pilih semua (" + items.length() + ")");
+            selectAll.setTextColor(ShadowTheme.TEXT);
+            selectAll.setChecked(true);
+            selectAll.setOnCheckedChangeListener((bv, checked) -> {
+                for (CheckBox c : checks) c.setChecked(checked);
+            });
+            LinearLayout.LayoutParams saLp = matchWrap();
+            saLp.topMargin = dp(12);
+            card.addView(selectAll, saLp);
+
+            LinearLayout batchRow = new LinearLayout(this);
+            batchRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams brLp = matchWrap();
+            brLp.topMargin = dp(8);
+            final JSONArray fItems = items;
+            if (!isMusic) {
+                Button bMp4 = makePrimaryButton("Batch MP4", v -> runPlaylistBatch(fItems, checks, "mp4", progBox, progText, progBar));
+                batchRow.addView(bMp4, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            Button bMp3 = makeSecondaryButton("Batch MP3", v -> runPlaylistBatch(fItems, checks, "mp3", progBox, progText, progBar));
+            LinearLayout.LayoutParams bmLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (!isMusic) bmLp.setMarginStart(dp(8));
+            batchRow.addView(bMp3, bmLp);
+            card.addView(batchRow, brLp);
+
+            LinearLayout.LayoutParams pbLp = matchWrap();
+            pbLp.topMargin = dp(8);
+            card.addView(progBox, pbLp);
+        }
+
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject it = items.optJSONObject(i);
+            if (it == null) continue;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(8), dp(10), dp(8), dp(10));
+            row.setBackground(ShadowTheme.roundRect(ShadowTheme.LOADER_BG, ShadowTheme.LINE, dp(1), dp(10)));
+            LinearLayout.LayoutParams rLp = matchWrap();
+            rLp.topMargin = dp(8);
+
+            if (isYt) {
+                CheckBox cb = new CheckBox(this);
+                cb.setChecked(true);
+                checks.add(cb);
+                row.addView(cb);
+            }
+
+            LinearLayout meta = new LinearLayout(this);
+            meta.setOrientation(LinearLayout.VERTICAL);
+            TextView tvTitle = new TextView(this);
+            tvTitle.setText(it.optInt("index", i + 1) + ". " + it.optString("title", "Item"));
+            tvTitle.setTextColor(ShadowTheme.TEXT);
+            tvTitle.setTextSize(12.5f);
+            tvTitle.setTypeface(ShadowTheme.SANS_BOLD);
+            tvTitle.setMaxLines(2);
+            tvTitle.setEllipsize(TextUtils.TruncateAt.END);
+            meta.addView(tvTitle);
+            TextView tvSub = new TextView(this);
+            tvSub.setText(it.optString("author", "") + " · " + it.optString("duration", "-"));
+            tvSub.setTextColor(ShadowTheme.MUTED);
+            tvSub.setTextSize(11f);
+            meta.addView(tvSub);
+            row.addView(meta, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            String url = it.optString("url");
+            if (isYt) {
+                Button oneMp3 = makeSecondaryButton("MP3", v -> fetchAndDownloadYtItem(url, "mp3", (Button) v));
+                LinearLayout.LayoutParams bLp = wrapWrap();
+                bLp.setMarginStart(dp(6));
+                row.addView(oneMp3, bLp);
+                if (!isMusic) {
+                    Button oneMp4 = makePrimaryButton("MP4", v -> fetchAndDownloadYtItem(url, "mp4", (Button) v));
+                    LinearLayout.LayoutParams b2Lp = wrapWrap();
+                    b2Lp.setMarginStart(dp(6));
+                    row.addView(oneMp4, b2Lp);
+                }
+            } else {
+                Button scBtn = makePrimaryButton("MP3", v -> {
+                    applyViewImmediately("soundcloud");
+                    mediaInput.setText(url);
+                    submitDownload();
+                });
+                row.addView(scBtn, wrapWrap());
+            }
+            card.addView(row, rLp);
+        }
+
+        resultArea.addView(card, matchWrap());
+    }
+
+    private void fetchAndDownloadYtItem(String url, String format, Button btn) {
+        CharSequence orig = btn.getText();
+        btn.setEnabled(false);
+        btn.setText("...");
+        apiExecutor.execute(() -> {
+            try {
+                JSONObject body = new JSONObject().put("url", url).put("format", format);
+                ShadowApi.ApiResponse res = ShadowApi.handleRequest("POST", "/api/youtube/item", body.toString());
+                JSONObject json = new JSONObject(res.body != null ? res.body : "{}");
+                mainHandler.post(() -> {
+                    btn.setEnabled(true);
+                    btn.setText(orig);
+                    if (res.status >= 400 || !json.optBoolean("ok", false)) {
+                        toast(json.optString("error", "Gagal mengambil item"), "error");
+                        return;
+                    }
+                    JSONObject data = json.optJSONObject("data");
+                    JSONArray media = data != null ? data.optJSONArray("media") : null;
+                    JSONObject m = (media != null && media.length() > 0) ? media.optJSONObject(0) : null;
+                    if (m != null) {
+                        startNativeDownload(m.optString("proxyUrl", m.optString("url")), m.optString("filename", "video." + format), null);
+                        toast("Mengunduh: " + data.optString("title"), "success");
+                    }
+                });
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    btn.setEnabled(true);
+                    btn.setText(orig);
+                    toast(e.getMessage(), "error");
+                });
+            }
+        });
+    }
+
+    private void runPlaylistBatch(JSONArray items, List<CheckBox> checks, String fmt,
+                                  LinearLayout progBox, TextView progText, ProgressBar progBar) {
+        List<Integer> selected = new ArrayList<>();
+        for (int i = 0; i < checks.size() && i < items.length(); i++) {
+            if (checks.get(i).isChecked()) selected.add(i);
+        }
+        if (selected.isEmpty()) {
+            toast("Pilih minimal 1 item terlebih dahulu", "error");
+            return;
+        }
+        progBox.setVisibility(View.VISIBLE);
+        progBar.setProgress(0);
+
+        apiExecutor.execute(() -> {
+            int ok = 0;
+            for (int k = 0; k < selected.size(); k++) {
+                JSONObject it = items.optJSONObject(selected.get(k));
+                if (it == null) continue;
+                final int step = k + 1;
+                final String t = it.optString("title", "Item");
+                mainHandler.post(() -> {
+                    progText.setText("Memproses " + step + "/" + selected.size() + ": " + t);
+                    progBar.setProgress(Math.round(((step - 1) * 100f) / selected.size()));
+                });
+                try {
+                    JSONObject body = new JSONObject().put("url", it.optString("url")).put("format", fmt);
+                    ShadowApi.ApiResponse res = ShadowApi.handleRequest("POST", "/api/youtube/item", body.toString());
+                    JSONObject json = new JSONObject(res.body != null ? res.body : "{}");
+                    JSONObject m = json.optJSONObject("data") != null && json.optJSONObject("data").optJSONArray("media") != null
+                            ? json.optJSONObject("data").optJSONArray("media").optJSONObject(0) : null;
+                    if (res.status < 400 && json.optBoolean("ok", false) && m != null) {
+                        String dl = m.optString("proxyUrl", m.optString("url"));
+                        String fn = m.optString("filename", "video." + fmt);
+                        mainHandler.post(() -> startNativeDownload(dl, fn, null));
+                        ok++;
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            final int finalOk = ok;
+            mainHandler.post(() -> {
+                progBar.setProgress(100);
+                progText.setText("Selesai: " + finalOk + "/" + selected.size() + " item berhasil dipicu unduhannya.");
+                toast("Batch selesai: " + finalOk + "/" + selected.size(), finalOk > 0 ? "success" : "error");
+            });
+        });
+    }
+
+    private void renderFileResult(JSONObject data) {
+        JSONObject f = data.optJSONObject("file");
+        if (f == null) f = new JSONObject();
+        LinearLayout card = makeSubCard();
+        card.addView(makeTag(data.optString("platform", "file") + " · " + f.optString("size", "-"), true));
+        card.addView(makeResultTitle(f.optString("name", data.optString("title", "File"))));
+        card.addView(makeResultSub("Tipe: " + f.optString("type", "-") + " · Upload: " + f.optString("uploaded", "-")));
+
+        String direct = f.optString("directUrl", "");
+        String proxy = f.optString("proxyUrl", direct);
+        String name = f.optString("name", "download");
+
+        Button dlBtn = makePrimaryButton("Unduh File", v -> startNativeDownload(proxy, name, null));
+        LinearLayout.LayoutParams dlLp = matchWrap();
+        dlLp.topMargin = dp(12);
+        card.addView(dlBtn, dlLp);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rLp = matchWrap();
+        rLp.topMargin = dp(8);
+        Button directBtn = makeSecondaryButton("Link Langsung", v -> openExternalUrl(direct));
+        Button copyBtn = makeSecondaryButton("Salin Link", v -> copyToClipboard(direct));
+        row.addView(directBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        cLp.setMarginStart(dp(8));
+        row.addView(copyBtn, cLp);
+        card.addView(row, rLp);
+
+        resultArea.addView(card, matchWrap());
+    }
+
+    // AM Premium API Flow
+    private void checkAmpremSession() {
+        apiExecutor.execute(() -> {
+            ShadowApi.ApiResponse res = ShadowApi.handleRequest(
+                    "GET", "/api/amprem/status?sessionId=" + Uri.encode(sessionId), null);
+            try {
+                JSONObject json = new JSONObject(res.body != null ? res.body : "{}");
+                JSONObject session = json.optJSONObject("session");
+                if (json.optBoolean("ok") && json.optBoolean("active") && session != null) {
+                    mainHandler.post(() -> {
+                        ampremEmail.setText(session.optString("email"));
+                        ampremEmailConfirm.setText(session.optString("email"));
+                        if ("guided".equals(ampremMode)) setAmpremStep(2);
+                        startAmpremTimer(session.optLong("expiresAt"));
+                    });
+                }
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void submitAmpremLink() {
+        String email = ampremEmail.getText().toString().trim();
+        if (email.isEmpty()) {
+            setAmpremFeedback("Masukkan email terlebih dahulu.", "error");
+            return;
+        }
+        hideKeyboard();
+        btnAmpremSend.setEnabled(false);
+        btnAmpremSend.setText("Mengirim...");
+        ampremSendSpinner.setVisibility(View.VISIBLE);
+        setAmpremFeedback(null, "info");
+
+        apiExecutor.execute(() -> {
+            try {
+                JSONObject req = new JSONObject().put("email", email).put("sessionId", sessionId);
+                ShadowApi.ApiResponse res = ShadowApi.handleRequest("POST", "/api/amprem/link", req.toString());
+                JSONObject json = new JSONObject(res.body != null ? res.body : "{}");
+                mainHandler.post(() -> {
+                    btnAmpremSend.setEnabled(true);
+                    btnAmpremSend.setText("Kirim Magic Link");
+                    ampremSendSpinner.setVisibility(View.GONE);
+                    if (res.status >= 400 || !json.optBoolean("ok")) {
+                        setAmpremFeedback(json.optString("error", "Gagal mengirim magic link."), "error");
+                        return;
+                    }
+                    JSONObject data = json.optJSONObject("data");
+                    if (data != null && "premium".equals(data.optString("status"))) {
+                        stopAmpremTimer();
+                        setAmpremStep(3);
+                        setAmpremFeedback(data.optString("message", "Akun ini sudah PREMIUM!"), "success");
+                        toast("Akun sudah premium!", "success");
+                        return;
+                    }
+                    if (data != null) {
+                        ampremEmailConfirm.setText(data.optString("email", email));
+                        setAmpremStep(2);
+                        startAmpremTimer(data.optLong("expiresAt"));
+                        setAmpremFeedback(data.optString("message"), "info");
+                        toast("Magic link terkirim!", "success");
+                    }
+                });
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    btnAmpremSend.setEnabled(true);
+                    btnAmpremSend.setText("Kirim Magic Link");
+                    ampremSendSpinner.setVisibility(View.GONE);
+                    setAmpremFeedback(e.getMessage(), "error");
+                });
+            }
+        });
+    }
+
+    private void submitAmpremClaim() {
+        String email = ampremEmailConfirm.getText().toString().trim();
+        if (email.isEmpty()) email = ampremEmail.getText().toString().trim();
+        String link = ampremLink.getText().toString().trim();
+        hideKeyboard();
+
+        btnAmpremClaim.setEnabled(false);
+        btnAmpremClaim.setText("Memverifikasi...");
+        ampremClaimSpinner.setVisibility(View.VISIBLE);
+        setAmpremFeedback(null, "info");
+
+        final String finalEmail = email;
+        apiExecutor.execute(() -> {
+            try {
+                JSONObject req = new JSONObject().put("email", finalEmail).put("link", link).put("sessionId", sessionId);
+                ShadowApi.ApiResponse res = ShadowApi.handleRequest("POST", "/api/amprem/claim", req.toString());
+                JSONObject json = new JSONObject(res.body != null ? res.body : "{}");
+                mainHandler.post(() -> {
+                    btnAmpremClaim.setEnabled(true);
+                    btnAmpremClaim.setText("Verifikasi & Klaim Premium");
+                    ampremClaimSpinner.setVisibility(View.GONE);
+                    if (res.status >= 400 || !json.optBoolean("ok")) {
+                        setAmpremFeedback(json.optString("error", "Klaim premium gagal."), "error");
+                        return;
+                    }
+                    JSONObject data = json.optJSONObject("data");
+                    stopAmpremTimer();
+                    setAmpremStep(3);
+                    ampremLink.setText("");
+                    setAmpremFeedback("Berhasil! " + (data != null ? data.optString("message") : ""), "success");
+                    toast("Premium berhasil diaktifkan!", "success");
+                });
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    btnAmpremClaim.setEnabled(true);
+                    btnAmpremClaim.setText("Verifikasi & Klaim Premium");
+                    ampremClaimSpinner.setVisibility(View.GONE);
+                    setAmpremFeedback(e.getMessage(), "error");
+                });
+            }
+        });
+    }
+
+    private void cancelAmpremSession() {
+        apiExecutor.execute(() -> {
+            try {
+                JSONObject req = new JSONObject().put("sessionId", sessionId);
+                ShadowApi.handleRequest("POST", "/api/amprem/cancel", req.toString());
+            } catch (Exception ignored) {
+            }
+        });
+        stopAmpremTimer();
+        ampremLink.setText("");
+        setAmpremStep(1);
+        setAmpremFeedback("Sesi dibatalkan. Kamu dapat mengirim magic link baru.", "info");
+    }
+
+    private void setAmpremStep(int step) {
+        currentAmpremStep = step;
+        if ("quick".equals(ampremMode)) {
+            ampremStepper.setVisibility(View.GONE);
+            ampremFormLink.setVisibility(View.GONE);
+            ampremFormClaim.setVisibility(View.VISIBLE);
+            return;
+        }
+        ampremStepper.setVisibility(View.VISIBLE);
+        boolean s1Done = step >= 2;
+        boolean s2Done = step >= 3;
+        styleStep(step1Circle, step1Label, step == 1, s1Done);
+        styleStep(step2Circle, step2Label, step == 2, s2Done);
+        ampremFormLink.setVisibility(step == 1 ? View.VISIBLE : View.GONE);
+        ampremFormClaim.setVisibility(step >= 2 ? View.VISIBLE : View.GONE);
+    }
+
+    private void styleStep(TextView circle, TextView label, boolean active, boolean done) {
+        if (done) {
+            circle.setBackground(ShadowTheme.circle(ShadowTheme.GREEN, 0, 0));
+            circle.setTextColor(ShadowTheme.LOADER_BG);
+            label.setTextColor(ShadowTheme.GREEN);
+        } else if (active) {
+            circle.setBackground(ShadowTheme.circle(ShadowTheme.RED, 0, 0));
+            circle.setTextColor(Color.WHITE);
+            label.setTextColor(ShadowTheme.TEXT);
+        } else {
+            circle.setBackground(ShadowTheme.circle(ShadowTheme.PANEL_ELEVATED, ShadowTheme.LINE, dp(1)));
+            circle.setTextColor(ShadowTheme.MUTED);
+            label.setTextColor(ShadowTheme.MUTED);
+        }
+    }
+
+    private void startAmpremTimer(long expiresAt) {
+        stopAmpremTimer();
+        ampremExpiresAt = expiresAt;
+        ampremTimerBox.setVisibility(View.VISIBLE);
+        mainHandler.post(ampremTick);
+    }
+
+    private void stopAmpremTimer() {
+        mainHandler.removeCallbacks(ampremTick);
+        ampremExpiresAt = 0L;
+        if (ampremTimerBox != null) ampremTimerBox.setVisibility(View.GONE);
+    }
+
+    // History Storage
+    private JSONArray loadHistory() {
         try {
-            String host = Uri.parse(targetUrl).getHost();
-            if (host == null) return true;
-            // Host literal berupa alamat IP (bukan nama domain)?
-            if (Build.VERSION.SDK_INT >= 29 ? InetAddresses.isNumericAddress(host) : looksLikeIpLiteral(host)) {
-                InetAddress addr = InetAddress.getByName(host);
-                return addr.isLoopbackAddress()
-                        || addr.isLinkLocalAddress()
-                        || addr.isSiteLocalAddress()
-                        || addr.isAnyLocalAddress();
-            }
-            String h = host.toLowerCase(Locale.US);
-            return h.equals("localhost") || h.endsWith(".local");
+            return new JSONArray(prefs.getString(KEY_HISTORY, "[]"));
         } catch (Exception e) {
-            return true; // gagal parse -> tolak demi aman
+            return new JSONArray();
         }
     }
 
-    private boolean looksLikeIpLiteral(String host) {
-        return host.matches("^[0-9.]+$") || host.contains(":");
+    private void pushHistory(String platform, String title, String url, String kind) {
+        if (url == null || url.trim().isEmpty()) return;
+        try {
+            JSONArray old = loadHistory();
+            JSONArray next = new JSONArray();
+            next.put(new JSONObject()
+                    .put("platform", platform)
+                    .put("title", title != null && !title.isEmpty() ? title : url)
+                    .put("url", url)
+                    .put("kind", kind)
+                    .put("at", System.currentTimeMillis()));
+            for (int i = 0; i < old.length() && next.length() < 40; i++) {
+                JSONObject it = old.optJSONObject(i);
+                if (it != null && (!url.equals(it.optString("url")) || !platform.equals(it.optString("platform")))) {
+                    next.put(it);
+                }
+            }
+            prefs.edit().putString(KEY_HISTORY, next.toString()).apply();
+        } catch (Exception ignored) {
+        }
     }
 
-    private String guessMimeType(String path) {
-        String lower = path.toLowerCase(Locale.US);
-        if (lower.endsWith(".html")) return "text/html";
-        if (lower.endsWith(".css")) return "text/css";
-        if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript";
-        if (lower.endsWith(".json")) return "application/json";
-        if (lower.endsWith(".svg")) return "image/svg+xml";
-        if (lower.endsWith(".png")) return "image/png";
-        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-        if (lower.endsWith(".webp")) return "image/webp";
-        if (lower.endsWith(".ico")) return "image/x-icon";
-        String ext = MimeTypeMap.getFileExtensionFromUrl(lower);
-        String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
-        return mime != null ? mime : "application/octet-stream";
+    private void renderHistory() {
+        historyList.removeAllViews();
+        JSONArray list = loadHistory();
+        if (list.length() == 0) {
+            LinearLayout empty = makeSubCard();
+            TextView tv = new TextView(this);
+            tv.setText("Belum ada riwayat unduhan. Proses tautan pertamamu dari menu Auto-Detect atau salah satu platform.");
+            tv.setTextColor(ShadowTheme.MUTED);
+            tv.setTextSize(13.5f);
+            tv.setGravity(Gravity.CENTER);
+            empty.addView(tv);
+            historyList.addView(empty, matchWrap());
+            return;
+        }
+        SimpleDateFormat sdf = new SimpleDateFormat("dd MMM HH:mm", Locale.getDefault());
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject it = list.optJSONObject(i);
+            if (it == null) continue;
+            ToolCatalog.Tool tool = ToolCatalog.get(it.optString("platform", "auto"));
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12), dp(12), dp(12), dp(12));
+            row.setBackground(ShadowTheme.roundRect(ShadowTheme.PANEL_SUB, ShadowTheme.LINE, dp(1), dp(12)));
+
+            ShadowIconView ico = new ShadowIconView(this, tool.icon, ShadowTheme.RED2);
+            LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+            iLp.setMarginEnd(dp(10));
+            row.addView(ico, iLp);
+
+            LinearLayout meta = new LinearLayout(this);
+            meta.setOrientation(LinearLayout.VERTICAL);
+            TextView tvTitle = new TextView(this);
+            tvTitle.setText(it.optString("title", it.optString("url")));
+            tvTitle.setTextColor(ShadowTheme.TEXT);
+            tvTitle.setTextSize(13f);
+            tvTitle.setTypeface(ShadowTheme.SANS_BOLD);
+            tvTitle.setMaxLines(1);
+            tvTitle.setEllipsize(TextUtils.TruncateAt.END);
+            meta.addView(tvTitle);
+            TextView tvSub = new TextView(this);
+            tvSub.setText(tool.shortName + " · " + it.optString("kind", "single") + " · " + sdf.format(new Date(it.optLong("at"))));
+            tvSub.setTextColor(ShadowTheme.MUTED);
+            tvSub.setTextSize(11.5f);
+            meta.addView(tvSub);
+            row.addView(meta, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            String plat = it.optString("platform", "auto");
+            String url = it.optString("url");
+            Button openBtn = makeSecondaryButton("Buka", v -> {
+                applyViewImmediately(plat);
+                mediaInput.setText(url);
+                updateInputHints();
+                submitDownload();
+            });
+            LinearLayout.LayoutParams obLp = wrapWrap();
+            obLp.setMarginStart(dp(8));
+            row.addView(openBtn, obLp);
+
+            LinearLayout.LayoutParams rLp = matchWrap();
+            rLp.bottomMargin = dp(8);
+            historyList.addView(row, rLp);
+        }
     }
 
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
+    // Native Downloads / Clipboard / External Links
+    private void startNativeDownload(String rawUrl, String fallbackFilename, String mimeType) {
+        ProxyTarget pt = ProxyTarget.resolve(rawUrl, fallbackFilename);
+        if (!ProxyTarget.isAllowedHttpUrl(pt.url)) {
+            toast("Tautan unduhan tidak valid.", "error");
+            return;
+        }
+        try {
+            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(pt.url));
+            req.addRequestHeader("User-Agent", ShadowApi.DESKTOP_UA);
+            if (pt.referer != null && !pt.referer.isEmpty()) {
+                req.addRequestHeader("Referer", pt.referer);
+            }
+            String fileName = (pt.filename == null || pt.filename.isEmpty())
+                    ? URLUtil.guessFileName(pt.url, null, mimeType)
+                    : pt.filename;
+            fileName = fileName.replaceAll("[\\\\/:*?\"<>|]", "_");
+
+            if (mimeType == null || mimeType.isEmpty()) {
+                String ext = MimeTypeMap.getFileExtensionFromUrl(fileName.toLowerCase(Locale.US));
+                mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+            }
+            if (mimeType != null && !mimeType.isEmpty() && !"application/octet-stream".equals(mimeType)) {
+                req.setMimeType(mimeType);
+            }
+            req.setTitle(fileName);
+            req.setDescription("Mengunduh via Shadow Tools...");
+            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+
+            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            if (dm != null) {
+                dm.enqueue(req);
+                toast("Mengunduh ke Downloads: " + fileName, "success");
+            }
+        } catch (Exception e) {
+            toast("Gagal mengunduh: " + e.getMessage(), "error");
+        }
+    }
+
+    private void openExternalUrl(String url) {
+        if (!ProxyTarget.isAllowedHttpUrl(url)) {
+            toast("Tautan tidak diizinkan.", "error");
+            return;
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            toast("Tidak ada aplikasi untuk membuka tautan.", "error");
+        }
+    }
+
+    private void copyToClipboard(String text) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("ShadowTools", text));
+            toast("Tautan disalin ke clipboard", "success");
+        }
+    }
+
+    private void pasteFromClipboard(EditText target) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+            CharSequence txt = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+            if (txt != null && txt.length() > 0) {
+                target.setText(txt.toString().trim());
+                target.setSelection(target.getText().length());
+                toast("Tautan ditempel", "success");
+                return;
+            }
+        }
+        toast("Clipboard kosong", "error");
+    }
+
+    private void loadThumbInto(ImageView iv, String rawUrl) {
+        ProxyTarget pt = ProxyTarget.resolve(rawUrl, null);
+        if (!ProxyTarget.isAllowedHttpUrl(pt.url)) return;
+        imageExecutor.execute(() -> {
+            Bitmap bmp = MediaPreviewDialog.loadBitmap(pt.url, pt.referer);
+            if (bmp != null) {
+                mainHandler.post(() -> iv.setImageBitmap(bmp));
+            }
+        });
+    }
+
+    // Small UI Builders
+    private LinearLayout makeEyebrow(String text, boolean animateDot) {
+        LinearLayout pill = new LinearLayout(this);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(13), dp(7), dp(13), dp(7));
+        pill.setBackground(ShadowTheme.pill(ShadowTheme.SIDEBAR_BG, ShadowTheme.LINE_SOFT, dp(1)));
+
+        View dot = new View(this);
+        dot.setBackground(ShadowTheme.circle(ShadowTheme.RED, 0, 0));
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(dp(7), dp(7));
+        dLp.setMarginEnd(dp(8));
+        pill.addView(dot, dLp);
+
+        if (animateDot && !ShadowTheme.isReducedMotion(this)) {
+            eyebrowPulseAnim = ValueAnimator.ofFloat(0.5f, 1.0f);
+            eyebrowPulseAnim.setDuration(1000L);
+            eyebrowPulseAnim.setRepeatMode(ValueAnimator.REVERSE);
+            eyebrowPulseAnim.setRepeatCount(ValueAnimator.INFINITE);
+            eyebrowPulseAnim.addUpdateListener(a -> dot.setAlpha((float) a.getAnimatedValue()));
+            eyebrowPulseAnim.start();
+        }
+
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(ShadowTheme.TEXT_SOFT);
+        tv.setTextSize(10f);
+        tv.setLetterSpacing(0.14f);
+        tv.setTypeface(ShadowTheme.SANS_BOLD);
+        pill.addView(tv);
+        return pill;
+    }
+
+    private LinearLayout makeSubCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18), dp(20), dp(18), dp(20));
+        card.setBackground(ShadowTheme.roundRect(ShadowTheme.PANEL_SUB, ShadowTheme.LINE, dp(1), dp(14)));
+        return card;
+    }
+
+    private LinearLayout makeLoadingCard(String msg) {
+        LinearLayout card = makeSubCard();
+        card.setGravity(Gravity.CENTER);
+        ProgressBar pb = new ProgressBar(this);
+        card.addView(pb, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        TextView tv = new TextView(this);
+        tv.setText(msg);
+        tv.setTextColor(ShadowTheme.MUTED);
+        tv.setTextSize(13f);
+        LinearLayout.LayoutParams tLp = wrapWrap();
+        tLp.topMargin = dp(10);
+        card.addView(tv, tLp);
+        return card;
+    }
+
+    private Button makeBackButton() {
+        Button b = new Button(this);
+        b.setText("← Kembali ke Beranda");
+        b.setAllCaps(false);
+        b.setTextColor(ShadowTheme.TEXT);
+        b.setTextSize(13f);
+        b.setTypeface(ShadowTheme.SANS_MEDIUM);
+        b.setMinimumHeight(dp(44));
+        b.setBackground(ShadowTheme.rippleSurface(
+                ShadowTheme.PANEL_ELEVATED, ShadowTheme.LINE, dp(1), dp(11), 0x33FF6277));
+        b.setOnClickListener(v -> navigateTo("home"));
+        ShadowTheme.applyPressFeedback(b, fxOverlay, false);
+        return b;
+    }
+
+    private Button makePrimaryButton(String text, View.OnClickListener listener) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(13.5f);
+        b.setTypeface(ShadowTheme.SANS_BOLD);
+        b.setMinimumHeight(dp(44));
+        b.setPadding(dp(14), dp(8), dp(14), dp(8));
+        b.setBackground(ShadowTheme.primaryButtonDrawable(this));
+        b.setOnClickListener(listener);
+        ShadowTheme.applyPressFeedback(b, fxOverlay, false);
+        return b;
+    }
+
+    private Button makeSecondaryButton(String text, View.OnClickListener listener) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(ShadowTheme.TEXT);
+        b.setTextSize(13f);
+        b.setTypeface(ShadowTheme.SANS_MEDIUM);
+        b.setMinimumHeight(dp(44));
+        b.setPadding(dp(12), dp(8), dp(12), dp(8));
+        b.setBackground(ShadowTheme.rippleSurface(
+                ShadowTheme.PANEL_ELEVATED, ShadowTheme.LINE, dp(1), dp(11), 0x33FF6277));
+        b.setOnClickListener(listener);
+        ShadowTheme.applyPressFeedback(b, fxOverlay, false);
+        return b;
+    }
+
+    private TextView makeTag(String text, boolean isTeal) {
+        TextView tv = new TextView(this);
+        tv.setText(text.toUpperCase(Locale.US));
+        tv.setTextColor(isTeal ? ShadowTheme.GREEN : ShadowTheme.RED2);
+        tv.setTextSize(10f);
+        tv.setLetterSpacing(0.08f);
+        tv.setTypeface(ShadowTheme.SANS_BOLD);
+        tv.setPadding(dp(8), dp(4), dp(8), dp(4));
+        tv.setBackground(ShadowTheme.pill(
+                isTeal ? ShadowTheme.GREEN_SOFT : ShadowTheme.RED_SOFT,
+                isTeal ? ShadowTheme.GREEN_BORDER : ShadowTheme.RED_BORDER, dp(1)));
+        LinearLayout.LayoutParams lp = wrapWrap();
+        lp.setMarginEnd(dp(6));
+        tv.setLayoutParams(lp);
+        return tv;
+    }
+
+    private TextView makeResultTitle(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(ShadowTheme.TEXT);
+        tv.setTextSize(17f);
+        tv.setTypeface(ShadowTheme.SANS_BOLD);
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.topMargin = dp(10);
+        tv.setLayoutParams(lp);
+        return tv;
+    }
+
+    private TextView makeResultSub(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(ShadowTheme.MUTED);
+        tv.setTextSize(12.5f);
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.topMargin = dp(4);
+        tv.setLayoutParams(lp);
+        return tv;
+    }
+
+    private TextView makeFieldLabel(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(ShadowTheme.TEXT_SOFT);
+        tv.setTextSize(12.5f);
+        tv.setTypeface(ShadowTheme.SANS_MEDIUM);
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.bottomMargin = dp(6);
+        tv.setLayoutParams(lp);
+        return tv;
+    }
+
+    private EditText makeInputField(String hint, int inputType, int lines) {
+        EditText et = new EditText(this);
+        et.setHint(hint);
+        et.setHintTextColor(ShadowTheme.FOOTER_TEXT);
+        et.setTextColor(ShadowTheme.TEXT);
+        et.setTextSize(14f);
+        et.setInputType(inputType);
+        et.setMinLines(lines);
+        et.setGravity(lines > 1 ? Gravity.TOP : Gravity.CENTER_VERTICAL);
+        et.setPadding(dp(12), dp(10), dp(12), dp(10));
+        et.setMinimumHeight(dp(46));
+        et.setBackground(ShadowTheme.roundRect(ShadowTheme.LOADER_BG, ShadowTheme.LINE, dp(1), dp(10)));
+        return et;
+    }
+
+    private LinearLayout makeOptRow(String label) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextColor(ShadowTheme.SUB_BRAND);
+        tv.setTextSize(10f);
+        tv.setLetterSpacing(0.12f);
+        tv.setTypeface(ShadowTheme.SANS_BOLD);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(92), ViewGroup.LayoutParams.WRAP_CONTENT);
+        row.addView(tv, lp);
+        return row;
+    }
+
+    private LinearLayout makeSegGroup() {
+        LinearLayout seg = new LinearLayout(this);
+        seg.setOrientation(LinearLayout.HORIZONTAL);
+        seg.setPadding(dp(3), dp(3), dp(3), dp(3));
+        seg.setBackground(ShadowTheme.roundRect(ShadowTheme.LOADER_BG, ShadowTheme.LINE, dp(1), dp(10)));
+        return seg;
+    }
+
+    private Button makeSegButton(String text, boolean active) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(12f);
+        b.setTypeface(ShadowTheme.SANS_MEDIUM);
+        b.setPadding(dp(12), dp(6), dp(12), dp(6));
+        b.setMinimumHeight(dp(36));
+        b.setMinWidth(0);
+        styleSegButton(b, active);
+        return b;
+    }
+
+    private void styleSegButton(Button b, boolean active) {
+        b.setTextColor(active ? Color.WHITE : ShadowTheme.MUTED);
+        b.setBackground(active
+                ? ShadowTheme.roundRect(ShadowTheme.RED_SOFT, ShadowTheme.RED_BORDER, dp(1), dp(8))
+                : null);
+    }
+
+    private TextView makeStepCircle(String num) {
+        TextView tv = new TextView(this);
+        tv.setText(num);
+        tv.setTextSize(12f);
+        tv.setTypeface(ShadowTheme.SANS_BOLD);
+        tv.setGravity(Gravity.CENTER);
+        return tv;
+    }
+
+    private TextView makeStepLabel(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(11.5f);
+        tv.setTypeface(ShadowTheme.SANS_MEDIUM);
+        return tv;
+    }
+
+    private TextView makeFooter() {
+        TextView foot = new TextView(this);
+        foot.setText("ShadowTools · Hormati hak cipta dan ketentuan layanan sumber konten.");
+        foot.setTextColor(ShadowTheme.FOOTER_TEXT);
+        foot.setTextSize(11f);
+        foot.setGravity(Gravity.CENTER);
+        foot.setPadding(dp(8), dp(28), dp(8), dp(8));
+        return foot;
+    }
+
+    private void showNotice(String msg, String type) {
+        if (msg == null || msg.isEmpty()) {
+            toolNotice.setVisibility(View.GONE);
+            toolNotice.setText("");
+            return;
+        }
+        applyBannerStyle(toolNotice, type);
+        toolNotice.setText(msg);
+        toolNotice.setVisibility(View.VISIBLE);
+    }
+
+    private void setAmpremFeedback(String msg, String type) {
+        if (msg == null || msg.isEmpty()) {
+            ampremFeedback.setVisibility(View.GONE);
+            ampremFeedback.setText("");
+            return;
+        }
+        applyBannerStyle(ampremFeedback, type);
+        ampremFeedback.setText(msg);
+        ampremFeedback.setVisibility(View.VISIBLE);
+    }
+
+    private void applyBannerStyle(TextView tv, String type) {
+        if ("error".equals(type)) {
+            tv.setTextColor(ShadowTheme.RED2);
+            tv.setBackground(ShadowTheme.roundRect(ShadowTheme.ERR_SOFT, ShadowTheme.ERR_BORDER, dp(1), dp(10)));
+        } else if ("success".equals(type)) {
+            tv.setTextColor(ShadowTheme.GREEN);
+            tv.setBackground(ShadowTheme.roundRect(ShadowTheme.GREEN_SOFT, ShadowTheme.GREEN_BORDER, dp(1), dp(10)));
+        } else if ("warn".equals(type)) {
+            tv.setTextColor(ShadowTheme.WARN);
+            tv.setBackground(ShadowTheme.roundRect(ShadowTheme.WARN_SOFT, ShadowTheme.WARN_BORDER, dp(1), dp(10)));
+        } else {
+            tv.setTextColor(ShadowTheme.TEXT_SOFT);
+            tv.setBackground(ShadowTheme.roundRect(ShadowTheme.PANEL_ELEVATED, ShadowTheme.LINE, dp(1), dp(10)));
+        }
+    }
+
+    private void toast(String msg, String type) {
+        TextView tv = new TextView(this);
+        tv.setText(msg);
+        tv.setTextSize(12.5f);
+        tv.setTypeface(ShadowTheme.SANS_MEDIUM);
+        tv.setPadding(dp(14), dp(10), dp(14), dp(10));
+        if ("error".equals(type)) {
+            tv.setTextColor(Color.WHITE);
+            tv.setBackground(ShadowTheme.roundRect(0xEEB8293D, ShadowTheme.RED2, dp(1), dp(12)));
+        } else if ("success".equals(type)) {
+            tv.setTextColor(ShadowTheme.LOADER_BG);
+            tv.setBackground(ShadowTheme.roundRect(0xEE36C9A1, ShadowTheme.GREEN, dp(1), dp(12)));
+        } else {
+            tv.setTextColor(ShadowTheme.TEXT);
+            tv.setBackground(ShadowTheme.roundRect(0xEE191923, ShadowTheme.LINE, dp(1), dp(12)));
+        }
+        LinearLayout.LayoutParams lp = wrapWrap();
+        lp.topMargin = dp(6);
+        toastContainer.addView(tv, lp);
+        mainHandler.postDelayed(() -> tv.animate().alpha(0f).setDuration(220L)
+                .withEndAction(() -> toastContainer.removeView(tv)).start(), 2800L);
+    }
+
+    private void hideKeyboard() {
+        View focus = getCurrentFocus();
+        if (focus != null) {
+            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(focus.getWindowToken(), 0);
+        }
+    }
+
+    private int dp(float v) {
+        return ShadowTheme.dp(this, v);
+    }
+
+    private FrameLayout.LayoutParams matchParent() {
+        return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+    }
+
+    private LinearLayout.LayoutParams matchWrap() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private LinearLayout.LayoutParams wrapWrap() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     @Override
     public void onBackPressed() {
-        if (this.webView != null && this.webView.canGoBack()) {
-            this.webView.goBack();
-        } else {
-            super.onBackPressed();
+        if (sidebarOpen) {
+            setSidebarOpen(false);
+            return;
         }
+        if (!"home".equals(activeView)) {
+            navigateTo("home");
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (ambientBg != null && !sidebarOpen) ambientBg.setPaused(false);
+    }
+
+    @Override
+    protected void onPause() {
+        if (ambientBg != null) ambientBg.setPaused(true);
+        super.onPause();
     }
 
     @Override
     protected void onDestroy() {
-        if (this.apiExecutor != null) {
-            this.apiExecutor.shutdownNow();
-        }
+        stopAmpremTimer();
+        mainHandler.removeCallbacksAndMessages(null);
+        if (onlinePingScaleX != null) onlinePingScaleX.cancel();
+        if (onlinePingScaleY != null) onlinePingScaleY.cancel();
+        if (onlinePingAlpha != null) onlinePingAlpha.cancel();
+        if (markBreatheAnim != null) markBreatheAnim.cancel();
+        if (eyebrowPulseAnim != null) eyebrowPulseAnim.cancel();
+        if (loaderOverlay != null) loaderOverlay.hideImmediate();
+        if (apiExecutor != null) apiExecutor.shutdownNow();
+        if (imageExecutor != null) imageExecutor.shutdownNow();
         super.onDestroy();
-    }
-
-    private class ShadowNativeBridge {
-        @JavascriptInterface
-        public void apiCall(final String id, final String method, final String pathWithQuery, final String bodyJson) {
-            MainActivity.this.apiExecutor.execute(() -> {
-                ShadowApi.ApiResponse res = ShadowApi.handleRequest(method, pathWithQuery, bodyJson);
-                MainActivity.this.runOnUiThread(() -> {
-                    String safeId = JSONObject.quote(id);
-                    String safeBody = JSONObject.quote(res.body != null ? res.body : "{}");
-                    String js = "window.__shadowResolve && window.__shadowResolve("
-                            + safeId + "," + res.status + "," + safeBody + ");";
-                    MainActivity.this.webView.evaluateJavascript(js, null);
-                });
-            });
-        }
     }
 }

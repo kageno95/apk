@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Tema asli APK tidak ikut ke-decompile (binary style di resources.arsc), jadi ini
-         dibuat ulang sewajarnya: layar penuh, status bar gelap senada dengan app-shell
-         (#080e0b di styles.css), tanpa action bar karena UI sepenuhnya WebView. -->
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
-        <item name="android:statusBarColor">#080e0b</item>
-        <item name="android:navigationBarColor">#080e0b</item>
+        <item name="android:windowBackground">#08080C</item>
+        <item name="android:statusBarColor">#08080C</item>
+        <item name="android:navigationBarColor">#0A0A0D</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>
