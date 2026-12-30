@@ -77,6 +77,7 @@ public class MainActivity extends Activity {
     private static final String PREFS_NAME = "shadow_tools_native_prefs";
     private static final String KEY_HISTORY = "history_v1";
     private static final String KEY_SESSION_ID = "amprem_session_v1";
+    private static final String KEY_LAST_VIEW = "last_view_v1";
 
     private static final long INITIAL_LOAD_MS = 1400L;
     private static final long NAV_LOAD_MS = 520L;
@@ -220,13 +221,19 @@ public class MainActivity extends Activity {
 
         buildRootUi();
 
+        // Read last opened page before resetting to home on startup
+        final String savedLastView = prefs.getString(KEY_LAST_VIEW, null);
+
         // Start on Home with exact comet splash loader from index-fdci9v.html
         applyViewImmediately("home");
         if (loaderOverlay != null) {
             ambientBg.setPaused(true);
             loaderOverlay.show(LoaderOverlayView.MODE_INIT, INITIAL_LOAD_MS, () -> {
                 if (!sidebarOpen) ambientBg.setPaused(false);
+                maybeShowResumePopup(savedLastView);
             });
+        } else {
+            maybeShowResumePopup(savedLastView);
         }
     }
 
@@ -1208,6 +1215,9 @@ public class MainActivity extends Activity {
     private void applyViewImmediately(String viewId) {
         activeView = ToolCatalog.get(viewId).id;
         boolean isHome = "home".equals(activeView);
+        if (!isHome && prefs != null) {
+            prefs.edit().putString(KEY_LAST_VIEW, activeView).apply();
+        }
         ambientBg.setSubpage(!isHome);
 
         // Highlight active sidebar item
@@ -2674,6 +2684,55 @@ public class MainActivity extends Activity {
         toastContainer.addView(tv, lp);
         mainHandler.postDelayed(() -> tv.animate().alpha(0f).setDuration(220L)
                 .withEndAction(() -> toastContainer.removeView(tv)).start(), 2800L);
+    }
+
+    private void maybeShowResumePopup(String lastViewId) {
+        if (lastViewId == null || lastViewId.isEmpty() || "home".equals(lastViewId)) return;
+        ToolCatalog.Tool tool = ToolCatalog.get(lastViewId);
+        if ("home".equals(tool.id)) return;
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(16), dp(12), dp(14), dp(12));
+        bar.setBackground(ShadowTheme.roundRect(0xF215151E, ShadowTheme.LINE, dp(1), dp(14)));
+
+        TextView msg = new TextView(this);
+        msg.setText("tampilan halaman sebelumnya");
+        msg.setTextColor(ShadowTheme.TEXT);
+        msg.setTextSize(13f);
+        msg.setTypeface(ShadowTheme.SANS_MEDIUM);
+        bar.addView(msg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView action = new TextView(this);
+        action.setText("tampilan");
+        action.setTextColor(Color.parseColor("#FFE600"));
+        action.setTextSize(13.5f);
+        action.setTypeface(ShadowTheme.SANS_BOLD);
+        action.setPadding(dp(12), dp(6), dp(12), dp(6));
+        action.setBackground(ShadowTheme.rippleSurface(Color.TRANSPARENT, 0, 0, dp(8), 0x33FFE600));
+        ShadowTheme.applyFx(action, fxOverlay, Color.parseColor("#FFE600"), 8f, null, null);
+        action.setOnClickListener(v -> {
+            toastContainer.removeView(bar);
+            navigateTo(tool.id);
+        });
+        LinearLayout.LayoutParams actLp = wrapWrap();
+        actLp.setMarginStart(dp(10));
+        bar.addView(action, actLp);
+
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.topMargin = dp(6);
+        bar.setTranslationY(dp(60));
+        bar.setAlpha(0f);
+        toastContainer.addView(bar, lp);
+        bar.animate().translationY(0f).alpha(1f).setDuration(260L).setInterpolator(new DecelerateInterpolator()).start();
+
+        mainHandler.postDelayed(() -> {
+            if (bar.getParent() == toastContainer) {
+                bar.animate().translationY(dp(40)).alpha(0f).setDuration(220L)
+                        .withEndAction(() -> toastContainer.removeView(bar)).start();
+            }
+        }, 7000L);
     }
 
     private void hideKeyboard() {
