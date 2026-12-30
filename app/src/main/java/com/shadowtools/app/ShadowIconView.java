@@ -32,6 +32,10 @@ public class ShadowIconView extends View {
         invalidate();
     }
 
+    public int getIconColor() {
+        return iconColor;
+    }
+
     public void setIconName(String name) {
         this.iconName = name == null ? "sparkles" : name;
         invalidate();
@@ -206,6 +210,63 @@ public class ShadowIconView extends View {
                 path.moveTo(9, 7);
                 path.lineTo(17, 7);
                 path.lineTo(17, 15);
+                canvas.drawPath(path, paint);
+                break;
+            case "download":
+                path.moveTo(12, 3);
+                path.lineTo(12, 15);
+                path.moveTo(7, 10.5f);
+                path.lineTo(12, 15.5f);
+                path.lineTo(17, 10.5f);
+                path.moveTo(4, 17);
+                path.lineTo(4, 20);
+                path.lineTo(20, 20);
+                path.lineTo(20, 17);
+                canvas.drawPath(path, paint);
+                break;
+            case "tv":
+                rect.set(3, 7, 21, 20);
+                canvas.drawRoundRect(rect, 3, 3, paint);
+                path.moveTo(8, 3);
+                path.lineTo(12, 7);
+                path.lineTo(16, 3);
+                path.moveTo(10, 11);
+                path.lineTo(15, 13.5f);
+                path.lineTo(10, 16);
+                path.close();
+                canvas.drawPath(path, paint);
+                break;
+            case "wand":
+                path.moveTo(4, 20);
+                path.lineTo(15, 9);
+                path.moveTo(16.5f, 3.5f);
+                path.lineTo(16.5f, 7.5f);
+                path.moveTo(14.5f, 5.5f);
+                path.lineTo(18.5f, 5.5f);
+                path.moveTo(19.5f, 11.5f);
+                path.lineTo(19.5f, 14.5f);
+                path.moveTo(18, 13);
+                path.lineTo(21, 13);
+                canvas.drawPath(path, paint);
+                break;
+            case "search":
+                canvas.drawCircle(11, 11, 6.5f, paint);
+                path.moveTo(16, 16);
+                path.lineTo(21, 21);
+                canvas.drawPath(path, paint);
+                break;
+            case "layers":
+                path.moveTo(12, 3);
+                path.lineTo(21, 8);
+                path.lineTo(12, 13);
+                path.lineTo(3, 8);
+                path.close();
+                path.moveTo(3, 12.5f);
+                path.lineTo(12, 17.5f);
+                path.lineTo(21, 12.5f);
+                path.moveTo(3, 16.5f);
+                path.lineTo(12, 21.5f);
+                path.lineTo(21, 16.5f);
                 canvas.drawPath(path, paint);
                 break;
             case "sparkles":

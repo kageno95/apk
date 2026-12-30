@@ -115,7 +115,14 @@ public class MainActivity extends Activity {
     private final Map<String, TextView> sidebarItemLabels = new LinkedHashMap<>();
 
     // Views inside pageContainer
-    private LinearLayout homeView;
+    private FeatureViews featureViews;
+    private View homeView;
+    private View downloadHubView;
+    private View amHubView;
+    private View viuView;
+    private View amBulkView;
+    private View amFinderView;
+    private View enchantedView;
     private LinearLayout downloaderView;
     private LinearLayout ampremView;
     private LinearLayout historyView;
@@ -303,12 +310,36 @@ public class MainActivity extends Activity {
         pageContainer.setOrientation(LinearLayout.VERTICAL);
         pageContainer.setPadding(dp(16), dp(26), dp(16), dp(54));
 
-        homeView = buildHomeView();
+        featureViews = new FeatureViews(this, new FeatureViews.Host() {
+            @Override public void navigate(String viewId) { navigateTo(viewId); }
+            @Override public void copy(String text) { copyToClipboard(text); }
+            @Override public void openUrl(String url) { openExternalUrl(url); }
+            @Override public void toast(String msg, String type) { MainActivity.this.toast(msg, type); }
+            @Override public void paste(EditText target) { pasteFromClipboard(target); }
+            @Override public void hideKeyboard() { MainActivity.this.hideKeyboard(); }
+            @Override public TouchFxOverlayView fx() { return fxOverlay; }
+            @Override public ExecutorService exec() { return apiExecutor; }
+            @Override public Handler handler() { return mainHandler; }
+        });
+
+        homeView = featureViews.buildCategoryHome();
+        downloadHubView = featureViews.buildDownloadHub();
+        amHubView = featureViews.buildAmHub();
+        viuView = featureViews.buildViuView();
+        amBulkView = featureViews.buildAmBulkView();
+        amFinderView = featureViews.buildAmFinderView();
+        enchantedView = featureViews.buildEnchantedView();
         downloaderView = buildDownloaderView();
         ampremView = buildAmpremView();
         historyView = buildHistoryView();
 
         pageContainer.addView(homeView, matchWrap());
+        pageContainer.addView(downloadHubView, matchWrap());
+        pageContainer.addView(amHubView, matchWrap());
+        pageContainer.addView(viuView, matchWrap());
+        pageContainer.addView(amBulkView, matchWrap());
+        pageContainer.addView(amFinderView, matchWrap());
+        pageContainer.addView(enchantedView, matchWrap());
         pageContainer.addView(downloaderView, matchWrap());
         pageContainer.addView(ampremView, matchWrap());
         pageContainer.addView(historyView, matchWrap());
@@ -553,13 +584,18 @@ public class MainActivity extends Activity {
             item.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             if (tool.badge != null) {
+                int bc = "viu".equals(tool.id) ? ShadowTheme.GOLD
+                        : "enchanted".equals(tool.id) || "amfinder".equals(tool.id) ? ShadowTheme.CYAN
+                        : tool.isTeal ? ShadowTheme.GREEN : ShadowTheme.RED2;
+                int bbg = ShadowTheme.alphaColor(bc, 28);
+                int bbd = ShadowTheme.alphaColor(bc, 110);
                 TextView badge = new TextView(this);
                 badge.setText(tool.badge);
-                badge.setTextColor(ShadowTheme.GREEN);
+                badge.setTextColor(bc);
                 badge.setTextSize(9.5f);
                 badge.setTypeface(ShadowTheme.SANS_BOLD);
                 badge.setPadding(dp(7), dp(2), dp(7), dp(2));
-                badge.setBackground(ShadowTheme.pill(ShadowTheme.GREEN_SOFT, ShadowTheme.GREEN_BORDER, dp(1)));
+                badge.setBackground(ShadowTheme.pill(bbg, bbd, dp(1)));
                 item.addView(badge);
             }
 
@@ -567,7 +603,10 @@ public class MainActivity extends Activity {
                 setSidebarOpen(false);
                 navigateTo(tool.id);
             });
-            ShadowTheme.applyPressFeedback(item, fxOverlay, tool.isTeal);
+            int sideAccent = "viu".equals(tool.id) ? ShadowTheme.GOLD
+                    : "enchanted".equals(tool.id) || "amfinder".equals(tool.id) ? ShadowTheme.CYAN
+                    : tool.isTeal ? ShadowTheme.GREEN : ShadowTheme.RED2;
+            ShadowTheme.applyFx(item, fxOverlay, sideAccent, 11f, icon, null);
 
             LinearLayout.LayoutParams itemLp = matchWrap();
             itemLp.bottomMargin = dp(4);
@@ -584,115 +623,11 @@ public class MainActivity extends Activity {
         return drawer;
     }
 
-    private LinearLayout buildHomeView() {
-        LinearLayout view = new LinearLayout(this);
-        view.setOrientation(LinearLayout.VERTICAL);
-        view.setGravity(Gravity.CENTER_HORIZONTAL);
-
-        // Eyebrow pill (● MEDIA TOOLKIT)
-        view.addView(makeEyebrow("MEDIA TOOLKIT", true));
-
-        // Hero H1
-        TextView h1 = new TextView(this);
-        h1.setText(ShadowTheme.accentTitle("Shadow", "Tools", ""));
-        h1.setTextColor(ShadowTheme.TEXT);
-        h1.setTextSize(38f);
-        h1.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
-        h1.setLetterSpacing(-0.03f);
-        h1.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams h1Lp = wrapWrap();
-        h1Lp.topMargin = dp(16);
-        h1Lp.bottomMargin = dp(8);
-        view.addView(h1, h1Lp);
-
-        // Subtitle
-        TextView p = new TextView(this);
-        p.setText("Pilih media yang ingin kamu kelola.");
-        p.setTextColor(ShadowTheme.MUTED);
-        p.setTextSize(15f);
-        p.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams pLp = matchWrap();
-        pLp.bottomMargin = dp(24);
-        view.addView(p, pLp);
-
-        // Quick-pick 2-column grid matching .tool-picks in index-fdci9v.html
-        List<ToolCatalog.Tool> picks = new ArrayList<>();
-        for (ToolCatalog.Tool t : ToolCatalog.TOOLS) {
-            if (!"home".equals(t.id)) picks.add(t);
-        }
-
-        LinearLayout grid = new LinearLayout(this);
-        grid.setOrientation(LinearLayout.VERTICAL);
-        grid.setPadding(dp(2), 0, dp(2), 0);
-
-        for (int i = 0; i < picks.size(); i += 2) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams rowLp = matchWrap();
-            rowLp.bottomMargin = dp(10);
-
-            ToolCatalog.Tool left = picks.get(i);
-            row.addView(makeToolPickCard(left), makeGridCellLp(true));
-
-            if (i + 1 < picks.size()) {
-                ToolCatalog.Tool right = picks.get(i + 1);
-                row.addView(makeToolPickCard(right), makeGridCellLp(false));
-            } else {
-                row.addView(new View(this), makeGridCellLp(false));
-            }
-            grid.addView(row, rowLp);
-        }
-        view.addView(grid, matchWrap());
-
-        view.addView(makeFooter(), matchWrap());
-        return view;
-    }
-
     private LinearLayout.LayoutParams makeGridCellLp(boolean isLeft) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         if (isLeft) lp.setMarginEnd(dp(5));
         else lp.setMarginStart(dp(5));
         return lp;
-    }
-
-    private View makeToolPickCard(ToolCatalog.Tool tool) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER);
-        card.setMinimumHeight(dp(50));
-        card.setPadding(dp(10), dp(12), dp(10), dp(12));
-        card.setBackground(ShadowTheme.rippleSurface(
-                ShadowTheme.PANEL,
-                tool.isTeal ? ShadowTheme.GREEN_BORDER : ShadowTheme.LINE,
-                dp(1),
-                dp(11),
-                tool.isTeal ? 0x3336C9A1 : 0x33FF6277
-        ));
-        card.setContentDescription(tool.name);
-
-        ShadowIconView ico = new ShadowIconView(this, tool.icon,
-                tool.isTeal ? ShadowTheme.GREEN : ShadowTheme.RED2);
-        LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(dp(16), dp(16));
-        iLp.setMarginEnd(dp(7));
-        card.addView(ico, iLp);
-
-        TextView label = new TextView(this);
-        label.setText(tool.shortName);
-        label.setTextColor(ShadowTheme.TEXT);
-        label.setTextSize(13f);
-        label.setTypeface(ShadowTheme.SANS_BOLD);
-        label.setMaxLines(1);
-        label.setEllipsize(TextUtils.TruncateAt.END);
-        card.addView(label, wrapWrap());
-
-        ShadowIconView arrow = new ShadowIconView(this, "arrow_up_right", ShadowTheme.MUTED);
-        LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(dp(12), dp(12));
-        aLp.setMarginStart(dp(5));
-        card.addView(arrow, aLp);
-
-        card.setOnClickListener(v -> navigateTo(tool.id));
-        ShadowTheme.applyPressFeedback(card, fxOverlay, tool.isTeal);
-        return card;
     }
 
     private LinearLayout buildDownloaderView() {
@@ -772,6 +707,7 @@ public class MainActivity extends Activity {
             updateInputHints();
             mediaInput.requestFocus();
         });
+        ShadowTheme.applyFx(clearBtn, fxOverlay, ShadowTheme.RED2, 8f, null, null);
         btnClearInput = clearBtn;
         inputShell.addView(clearBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
@@ -787,6 +723,7 @@ public class MainActivity extends Activity {
                 ShadowTheme.PANEL_ELEVATED, ShadowTheme.LINE, dp(1), dp(8), 0x33FF6277));
         pasteBtn.setContentDescription("Tempel dari clipboard");
         pasteBtn.setOnClickListener(v -> pasteFromClipboard(mediaInput));
+        ShadowTheme.applyFx(pasteBtn, fxOverlay, ShadowTheme.RED2, 8f, null, null);
         inputShell.addView(pasteBtn, wrapWrap());
 
         card.addView(inputShell, matchWrap());
@@ -862,6 +799,7 @@ public class MainActivity extends Activity {
                 mediaInput.setSelection(mediaInput.getText().length());
             }
         });
+        ShadowTheme.applyFx(exampleBtn, fxOverlay, ShadowTheme.RED2, 10f, null, null);
         LinearLayout.LayoutParams exLp = wrapWrap();
         exLp.setMarginStart(dp(8));
         helperRow.addView(exampleBtn, exLp);
@@ -908,7 +846,7 @@ public class MainActivity extends Activity {
 
         List<ToolCatalog.Tool> platforms = new ArrayList<>();
         for (ToolCatalog.Tool t : ToolCatalog.TOOLS) {
-            if (!t.isSpecialView && !"auto".equals(t.id)) platforms.add(t);
+            if ("Download".equals(t.group) && !t.isSpecialView && !"auto".equals(t.id)) platforms.add(t);
         }
         for (int i = 0; i < platforms.size(); i += 3) {
             LinearLayout r = new LinearLayout(this);
@@ -936,6 +874,7 @@ public class MainActivity extends Activity {
                         applyViewImmediately(pt.id);
                         mediaInput.requestFocus();
                     });
+                    ShadowTheme.applyFx(chip, fxOverlay, ShadowTheme.RED2, 10f, null, null);
                     r.addView(chip, cLp);
                 } else {
                     r.addView(new View(this), cLp);
@@ -1140,6 +1079,7 @@ public class MainActivity extends Activity {
         cancelBtn.setBackground(ShadowTheme.rippleSurface(
                 ShadowTheme.PANEL_ELEVATED, ShadowTheme.LINE, dp(1), dp(10), 0x22FFFFFF));
         cancelBtn.setOnClickListener(v -> cancelAmpremSession());
+        ShadowTheme.applyFx(cancelBtn, fxOverlay, ShadowTheme.RED2, 10f, null, null);
         LinearLayout.LayoutParams cbLp = matchWrap();
         cbLp.topMargin = dp(8);
         ampremFormClaim.addView(cancelBtn, cbLp);
@@ -1210,6 +1150,7 @@ public class MainActivity extends Activity {
             renderHistory();
             toast("Riwayat dibersihkan", "success");
         });
+        ShadowTheme.applyFx(clearAll, fxOverlay, ShadowTheme.RED2, 11f, null, null);
         LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         cLp.setMarginStart(dp(8));
         actions.addView(clearAll, cLp);
@@ -1283,12 +1224,30 @@ public class MainActivity extends Activity {
         }
 
         homeView.setVisibility(View.GONE);
+        downloadHubView.setVisibility(View.GONE);
+        amHubView.setVisibility(View.GONE);
+        viuView.setVisibility(View.GONE);
+        amBulkView.setVisibility(View.GONE);
+        amFinderView.setVisibility(View.GONE);
+        enchantedView.setVisibility(View.GONE);
         downloaderView.setVisibility(View.GONE);
         ampremView.setVisibility(View.GONE);
         historyView.setVisibility(View.GONE);
 
         if ("home".equals(activeView)) {
             homeView.setVisibility(View.VISIBLE);
+        } else if ("download-hub".equals(activeView)) {
+            downloadHubView.setVisibility(View.VISIBLE);
+        } else if ("am-hub".equals(activeView)) {
+            amHubView.setVisibility(View.VISIBLE);
+        } else if ("viu".equals(activeView)) {
+            viuView.setVisibility(View.VISIBLE);
+        } else if ("ambulk".equals(activeView)) {
+            amBulkView.setVisibility(View.VISIBLE);
+        } else if ("amfinder".equals(activeView)) {
+            amFinderView.setVisibility(View.VISIBLE);
+        } else if ("enchanted".equals(activeView)) {
+            enchantedView.setVisibility(View.VISIBLE);
         } else if ("amprem".equals(activeView)) {
             ampremView.setVisibility(View.VISIBLE);
             checkAmpremSession();
@@ -2618,6 +2577,7 @@ public class MainActivity extends Activity {
         b.setMinimumHeight(dp(36));
         b.setMinWidth(0);
         styleSegButton(b, active);
+        ShadowTheme.applyFx(b, fxOverlay, ShadowTheme.RED2, 8f, null, null);
         return b;
     }
 
@@ -2741,13 +2701,27 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == FeatureViews.REQ_PICK_MEDIA && resultCode == RESULT_OK && data != null && featureViews != null) {
+            featureViews.handlePickedMedia(data.getData());
+        }
+    }
+
+    @Override
     public void onBackPressed() {
         if (sidebarOpen) {
             setSidebarOpen(false);
             return;
         }
         if (!"home".equals(activeView)) {
-            navigateTo("home");
+            if ("amprem".equals(activeView) || "ambulk".equals(activeView) || "amfinder".equals(activeView)) {
+                navigateTo("am-hub");
+            } else if ("Download".equals(ToolCatalog.get(activeView).group) && !"download-hub".equals(activeView)) {
+                navigateTo("download-hub");
+            } else {
+                navigateTo("home");
+            }
             return;
         }
         super.onBackPressed();

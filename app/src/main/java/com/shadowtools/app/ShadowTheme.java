@@ -60,6 +60,11 @@ public final class ShadowTheme {
     public static final int GREEN_SOFT = Color.parseColor("#1A36C9A1");
     public static final int GREEN_BORDER = Color.parseColor("#5536C9A1");
     public static final int GOLD = Color.parseColor("#FFD166");
+    public static final int GOLD_SOFT = Color.parseColor("#1EFFD166");
+    public static final int GOLD_BORDER = Color.parseColor("#66FFD166");
+    public static final int CYAN = Color.parseColor("#4FD1E5");
+    public static final int CYAN_SOFT = Color.parseColor("#1C4FD1E5");
+    public static final int CYAN_BORDER = Color.parseColor("#664FD1E5");
     public static final int WARN = Color.parseColor("#FF9F43");
     public static final int WARN_SOFT = Color.parseColor("#22FF9F43");
     public static final int WARN_BORDER = Color.parseColor("#66FF9F43");
@@ -86,6 +91,10 @@ public final class ShadowTheme {
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    public static int alphaColor(int color, int alpha) {
+        return Color.argb(Math.max(0, Math.min(255, alpha)), Color.red(color), Color.green(color), Color.blue(color));
     }
 
     public static GradientDrawable roundRect(int fill, int stroke, int strokePx, float radiusPx) {
@@ -130,34 +139,36 @@ public final class ShadowTheme {
         return new RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask);
     }
 
-    public static Drawable primaryButtonDrawable(Context ctx) {
+    public static Drawable accentButtonDrawable(Context ctx, int startColor, int endColor) {
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{RED, RED2}
+                new int[]{startColor, endColor}
         );
         bg.setCornerRadius(dp(ctx, 11));
         GradientDrawable mask = roundRect(Color.WHITE, 0, 0, dp(ctx, 11));
         return new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), bg, mask);
+    }
+
+    public static Drawable primaryButtonDrawable(Context ctx) {
+        return accentButtonDrawable(ctx, RED, RED2);
     }
 
     public static Drawable tealButtonDrawable(Context ctx) {
-        GradientDrawable bg = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF28A988, GREEN}
-        );
-        bg.setCornerRadius(dp(ctx, 11));
-        GradientDrawable mask = roundRect(Color.WHITE, 0, 0, dp(ctx, 11));
-        return new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), bg, mask);
+        return accentButtonDrawable(ctx, 0xFF28A988, GREEN);
     }
 
     public static SpannableString accentTitle(String prefix, String accent, String suffix) {
+        return accentTitle(prefix, accent, suffix, RED2);
+    }
+
+    public static SpannableString accentTitle(String prefix, String accent, String suffix, int color) {
         String p = prefix == null ? "" : prefix;
         String a = accent == null ? "" : accent;
         String s = suffix == null ? "" : suffix;
         SpannableString ss = new SpannableString(p + a + s);
         if (!a.isEmpty()) {
             ss.setSpan(
-                    new ForegroundColorSpan(RED2),
+                    new ForegroundColorSpan(color),
                     p.length(),
                     p.length() + a.length(),
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -167,25 +178,74 @@ public final class ShadowTheme {
     }
 
     public static void applyPressFeedback(View view, TouchFxOverlayView fx, boolean isGreen) {
+        applyFx(view, fx, isGreen ? GREEN : RED2, 11f, null, null);
+    }
+
+    public static void applyFx(View view, TouchFxOverlayView fx, int accent, float cornerDp, View icon, View arrow) {
+        final int arrowOrigColor = arrow instanceof ShadowIconView ? ((ShadowIconView) arrow).getIconColor() : 0;
+        view.setOnHoverListener((v, event) -> {
+            if (!v.isEnabled()) return false;
+            boolean rm = isReducedMotion(v.getContext());
+            float lift = dp(v.getContext(), 2);
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_HOVER_ENTER:
+                    if (fx != null) fx.setHovered(v, accent, cornerDp);
+                    if (!rm) {
+                        v.animate().translationY(-lift).scaleX(1.022f).scaleY(1.022f).setDuration(150).start();
+                        if (icon != null) icon.animate().rotation(-8f).scaleX(1.14f).scaleY(1.14f).setDuration(160).start();
+                        if (arrow != null) arrow.animate().translationX(dp(v.getContext(), 3)).translationY(-dp(v.getContext(), 2)).setDuration(160).start();
+                    }
+                    break;
+                case android.view.MotionEvent.ACTION_HOVER_EXIT:
+                    if (fx != null) fx.clearHovered(v);
+                    if (!rm) {
+                        v.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(160).start();
+                        if (icon != null) icon.animate().rotation(0f).scaleX(1f).scaleY(1f).setDuration(160).start();
+                        if (arrow != null) arrow.animate().translationX(0f).translationY(0f).setDuration(160).start();
+                    }
+                    break;
+            }
+            return false;
+        });
+
         view.setOnTouchListener((v, event) -> {
+            if (!v.isEnabled()) return false;
+            boolean rm = isReducedMotion(v.getContext());
             switch (event.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
-                    if (!isReducedMotion(v.getContext())) {
-                        v.animate().scaleX(0.95f).scaleY(0.95f).setDuration(90).start();
+                    if (!rm) {
+                        v.animate().cancel();
+                        v.animate().scaleX(0.93f).scaleY(0.93f).setDuration(85).start();
+                        if (icon != null) icon.animate().rotation(-10f).scaleX(1.16f).scaleY(1.16f).setDuration(110).start();
                     }
+                    if (fx != null) fx.spawnRipple(v, event.getX(), event.getY(), accent, cornerDp);
                     break;
                 case android.view.MotionEvent.ACTION_UP:
-                    if (!isReducedMotion(v.getContext())) {
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(180).start();
+                    if (!rm) {
+                        v.animate().cancel();
+                        v.animate().scaleX(1.04f).scaleY(1.04f).setDuration(120)
+                                .withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(160).start()).start();
+                        if (icon != null) {
+                            icon.animate().rotation(-12f).scaleX(1.24f).scaleY(1.24f).setDuration(120)
+                                    .withEndAction(() -> icon.animate().rotation(0f).scaleX(1f).scaleY(1f).setDuration(200).start()).start();
+                        }
+                        if (arrow != null) {
+                            if (arrow instanceof ShadowIconView) ((ShadowIconView) arrow).setIconColor(GOLD);
+                            arrow.animate().translationX(dp(v.getContext(), 5)).translationY(-dp(v.getContext(), 3)).scaleX(1.18f).scaleY(1.18f).setDuration(130)
+                                    .withEndAction(() -> {
+                                        if (arrow instanceof ShadowIconView) ((ShadowIconView) arrow).setIconColor(arrowOrigColor);
+                                        arrow.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(190).start();
+                                    }).start();
+                        }
                     }
-                    if (fx != null) {
-                        int[] loc = new int[2];
-                        v.getLocationInWindow(loc);
-                        fx.spawnSparks(loc[0] + event.getX(), loc[1] + event.getY(), isGreen);
-                    }
+                    if (fx != null) fx.spawnTapFx(v, event.getX(), event.getY(), accent, cornerDp);
                     break;
                 case android.view.MotionEvent.ACTION_CANCEL:
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(140).start();
+                    if (!rm) {
+                        v.animate().scaleX(1f).scaleY(1f).translationY(0f).setDuration(140).start();
+                        if (icon != null) icon.animate().rotation(0f).scaleX(1f).scaleY(1f).setDuration(140).start();
+                        if (arrow != null) arrow.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(140).start();
+                    }
                     break;
             }
             return false;
