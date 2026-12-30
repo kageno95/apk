@@ -54,12 +54,16 @@ final class FeatureViews {
     // Enchanted state
     private int hdMode = ImageEnhancer.MODE_2X;
     private boolean hdAsPng = false;
+    private boolean hdBusy = false;
+    private Uri selectedHdUri;
     private ImageEnhancer.EnhanceResult lastHdResult;
-    private boolean showingEnhanced = true;
-    private ImageView hdPreview;
+    private ImageView hdBeforePreview;
+    private ImageView hdAfterPreview;
+    private LinearLayout hdArrowRow;
+    private LinearLayout hdAfterBox;
     private TextView hdStatus;
     private LinearLayout hdResultBox;
-    private Button hdToggleBtn;
+    private Button hdRunBtn;
     private Button hdSaveBtn;
     private ProgressBar hdSpin;
     private Button hdPickPhotoBtn;
@@ -512,9 +516,15 @@ final class FeatureViews {
         Button b2 = segBtn("2x HD", true, ShadowTheme.CYAN);
         Button b4 = segBtn("4x Ultra", false, ShadowTheme.CYAN);
         Button bv = segBtn("V2 Crisp", false, ShadowTheme.CYAN);
-        b2.setOnClickListener(x -> { hdMode = ImageEnhancer.MODE_2X; styleSeg(b2, true, ShadowTheme.CYAN); styleSeg(b4, false, ShadowTheme.CYAN); styleSeg(bv, false, ShadowTheme.CYAN); });
-        b4.setOnClickListener(x -> { hdMode = ImageEnhancer.MODE_4X; styleSeg(b2, false, ShadowTheme.CYAN); styleSeg(b4, true, ShadowTheme.CYAN); styleSeg(bv, false, ShadowTheme.CYAN); });
-        bv.setOnClickListener(x -> { hdMode = ImageEnhancer.MODE_V2; styleSeg(b2, false, ShadowTheme.CYAN); styleSeg(b4, false, ShadowTheme.CYAN); styleSeg(bv, true, ShadowTheme.CYAN); });
+        Runnable syncMode = () -> {
+            styleSeg(b2, hdMode == ImageEnhancer.MODE_2X, ShadowTheme.CYAN);
+            styleSeg(b4, hdMode == ImageEnhancer.MODE_4X, ShadowTheme.CYAN);
+            styleSeg(bv, hdMode == ImageEnhancer.MODE_V2, ShadowTheme.CYAN);
+            if (lastHdResult != null && selectedHdUri != null) runEnhance();
+        };
+        b2.setOnClickListener(x -> { hdMode = ImageEnhancer.MODE_2X; syncMode.run(); });
+        b4.setOnClickListener(x -> { hdMode = ImageEnhancer.MODE_4X; syncMode.run(); });
+        bv.setOnClickListener(x -> { hdMode = ImageEnhancer.MODE_V2; syncMode.run(); });
         seg.addView(b2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         seg.addView(b4, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         seg.addView(bv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -524,17 +534,29 @@ final class FeatureViews {
         LinearLayout fmtSeg = segGroup();
         Button fJpg = segBtn("JPG (Q95)", true, ShadowTheme.CYAN);
         Button fPng = segBtn("PNG (Dokumen)", false, ShadowTheme.CYAN);
-        fJpg.setOnClickListener(x -> { hdAsPng = false; styleSeg(fJpg, true, ShadowTheme.CYAN); styleSeg(fPng, false, ShadowTheme.CYAN); });
-        fPng.setOnClickListener(x -> { hdAsPng = true; styleSeg(fJpg, false, ShadowTheme.CYAN); styleSeg(fPng, true, ShadowTheme.CYAN); });
+        Runnable syncFmt = () -> {
+            styleSeg(fJpg, !hdAsPng, ShadowTheme.CYAN);
+            styleSeg(fPng, hdAsPng, ShadowTheme.CYAN);
+            if (lastHdResult != null && selectedHdUri != null) runEnhance();
+        };
+        fJpg.setOnClickListener(x -> { hdAsPng = false; syncFmt.run(); });
+        fPng.setOnClickListener(x -> { hdAsPng = true; syncFmt.run(); });
         fmtSeg.addView(fJpg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         fmtSeg.addView(fPng, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         card.addView(fmtSeg, margins(match(), 0, 0, 0, 14));
 
+        hdPickPhotoBtn = secBtn("Pilih Foto", ShadowTheme.CYAN);
+        hdPickPhotoBtn.setMinimumHeight(dp(46));
+        hdPickPhotoBtn.setOnClickListener(x -> openPicker("image/*"));
+        card.addView(hdPickPhotoBtn, match());
+
         hdSpin = new ProgressBar(act);
         hdSpin.setVisibility(View.GONE);
-        hdPickPhotoBtn = accentBtn("Pilih Foto & HD-kan", 0xFF1D9EB3, ShadowTheme.CYAN, ShadowTheme.LOADER_BG);
-        hdPickPhotoBtn.setOnClickListener(x -> openPicker("image/*"));
-        card.addView(btnWithSpin(hdPickPhotoBtn, hdSpin), match());
+        hdRunBtn = accentBtn("Enchanted", 0xFF1D9EB3, ShadowTheme.CYAN, ShadowTheme.LOADER_BG);
+        hdRunBtn.setEnabled(false);
+        hdRunBtn.setAlpha(0.55f);
+        hdRunBtn.setOnClickListener(x -> runEnhance());
+        card.addView(btnWithSpin(hdRunBtn, hdSpin), margins(match(), 0, 8, 0, 0));
 
         hdPickVideoBtn = secBtn("Cek Info Video (HD Video)", ShadowTheme.CYAN);
         hdPickVideoBtn.setOnClickListener(x -> openPicker("video/*"));
@@ -545,19 +567,33 @@ final class FeatureViews {
 
         hdResultBox = col();
         hdResultBox.setVisibility(View.GONE);
-        hdPreview = new ImageView(act);
-        hdPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        hdPreview.setBackground(ShadowTheme.roundRect(ShadowTheme.LOADER_BG, ShadowTheme.LINE, dp(1), dp(12)));
-        hdResultBox.addView(hdPreview, margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(240)), 0, 0, 0, 10));
 
-        LinearLayout resBtns = row();
-        hdToggleBtn = secBtn("Lihat Sebelum", ShadowTheme.CYAN);
-        hdToggleBtn.setOnClickListener(x -> {
-            if (lastHdResult == null) return;
-            showingEnhanced = !showingEnhanced;
-            hdPreview.setImageBitmap(showingEnhanced ? lastHdResult.enhanced : lastHdResult.original);
-            hdToggleBtn.setText(showingEnhanced ? "Lihat Sebelum" : "Lihat Sesudah");
-        });
+        // Top: Sebelum
+        hdResultBox.addView(label("SEBELUM ENCHANTED"));
+        hdBeforePreview = new ImageView(act);
+        hdBeforePreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        hdBeforePreview.setBackground(ShadowTheme.roundRect(ShadowTheme.LOADER_BG, ShadowTheme.LINE, dp(1), dp(12)));
+        hdResultBox.addView(hdBeforePreview, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220)));
+
+        // Arrow between the 2 photos
+        hdArrowRow = row();
+        hdArrowRow.setGravity(Gravity.CENTER);
+        hdArrowRow.setVisibility(View.GONE);
+        TextView arrowPill = text("↓", 18f, ShadowTheme.CYAN, true);
+        arrowPill.setGravity(Gravity.CENTER);
+        arrowPill.setBackground(ShadowTheme.circle(ShadowTheme.CYAN_SOFT, ShadowTheme.CYAN_BORDER, dp(1)));
+        hdArrowRow.addView(arrowPill, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        hdResultBox.addView(hdArrowRow, margins(match(), 0, 10, 0, 10));
+
+        // Bottom: Sesudah
+        hdAfterBox = col();
+        hdAfterBox.setVisibility(View.GONE);
+        hdAfterBox.addView(label("SESUDAH ENCHANTED"));
+        hdAfterPreview = new ImageView(act);
+        hdAfterPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        hdAfterPreview.setBackground(ShadowTheme.roundRect(ShadowTheme.LOADER_BG, ShadowTheme.CYAN_BORDER, dp(1), dp(12)));
+        hdAfterBox.addView(hdAfterPreview, margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220)), 0, 0, 0, 10));
+
         hdSaveBtn = accentBtn("Simpan Galeri", 0xFF28A988, ShadowTheme.GREEN, ShadowTheme.LOADER_BG);
         hdSaveBtn.setOnClickListener(x -> {
             if (lastHdResult == null) return;
@@ -570,9 +606,8 @@ final class FeatureViews {
                 }
             });
         });
-        resBtns.addView(hdToggleBtn, cellLp(true));
-        resBtns.addView(hdSaveBtn, cellLp(false));
-        hdResultBox.addView(resBtns, match());
+        hdAfterBox.addView(hdSaveBtn, match());
+        hdResultBox.addView(hdAfterBox, match());
         card.addView(hdResultBox, margins(match(), 0, 12, 0, 0));
 
         card.addView(backBtn(), margins(match(), 0, 12, 0, 0));
@@ -596,12 +631,13 @@ final class FeatureViews {
         if (uri == null || hdStatus == null) return;
         String mime = act.getContentResolver().getType(uri);
         if (mime != null && mime.startsWith("video/")) {
-            setBusy(hdPickPhotoBtn, hdSpin, true, "Membaca video...");
+            setBusy(hdRunBtn, hdSpin, true, "Membaca video...");
             host.exec().execute(() -> {
                 ImageEnhancer.VideoMeta m = ImageEnhancer.probeVideo(act, uri);
                 host.handler().post(() -> {
-                    setBusy(hdPickPhotoBtn, hdSpin, false, "Pilih Foto & HD-kan");
-                    hdResultBox.setVisibility(View.GONE);
+                    setBusy(hdRunBtn, hdSpin, false, "Enchanted");
+                    hdRunBtn.setEnabled(selectedHdUri != null);
+                    hdRunBtn.setAlpha(selectedHdUri != null ? 1f : 0.55f);
                     setBanner(hdStatus, "VIDEO TERDETEKSI\n• Resolusi: " + m.width + "×" + m.height
                             + "\n• Durasi: " + ImageEnhancer.fmtDur(m.durationMs)
                             + (m.fps > 0 ? "\n• FPS: " + m.fps : "")
@@ -612,29 +648,50 @@ final class FeatureViews {
             });
             return;
         }
-        setBusy(hdPickPhotoBtn, hdSpin, true, "Memproses HD...");
-        hdResultBox.setVisibility(View.GONE);
-        setBanner(hdStatus, "Mengoptimasi resolusi & ketajaman foto...", "info");
+        selectedHdUri = uri;
+        lastHdResult = null;
+        hdArrowRow.setVisibility(View.GONE);
+        hdAfterBox.setVisibility(View.GONE);
+        hdBeforePreview.setImageURI(uri);
+        hdResultBox.setVisibility(View.VISIBLE);
+        hdRunBtn.setEnabled(true);
+        hdRunBtn.setAlpha(1f);
+        hdRunBtn.setText("Enchanted");
+        setBanner(hdStatus, "Foto dipilih. Pilih mode lalu tekan tombol \"Enchanted\".", "info");
+    }
+
+    private void runEnhance() {
+        if (selectedHdUri == null || hdBusy) return;
+        hdBusy = true;
+        final Uri uri = selectedHdUri;
         final int mode = hdMode;
         final boolean asPng = hdAsPng;
+        final String modeLabel = mode == ImageEnhancer.MODE_4X ? "4x Ultra" : mode == ImageEnhancer.MODE_V2 ? "V2 Crisp" : "2x HD";
+        setBusy(hdRunBtn, hdSpin, true, "Memproses " + modeLabel + "...");
+        hdRunBtn.setAlpha(0.85f);
+        setBanner(hdStatus, "Mengoptimasi foto (" + modeLabel + ")...", "info");
         host.exec().execute(() -> {
             try {
                 ImageEnhancer.EnhanceResult r = ImageEnhancer.enhancePhoto(act, uri, mode, asPng);
                 host.handler().post(() -> {
+                    hdBusy = false;
                     lastHdResult = r;
-                    showingEnhanced = true;
-                    setBusy(hdPickPhotoBtn, hdSpin, false, "Pilih Foto & HD-kan");
-                    hdPreview.setImageBitmap(r.enhanced);
-                    hdToggleBtn.setText("Lihat Sebelum");
+                    setBusy(hdRunBtn, hdSpin, false, "Enchanted");
+                    hdRunBtn.setAlpha(1f);
+                    hdBeforePreview.setImageBitmap(r.original);
+                    hdAfterPreview.setImageBitmap(r.enhanced);
+                    hdArrowRow.setVisibility(View.VISIBLE);
+                    hdAfterBox.setVisibility(View.VISIBLE);
                     hdResultBox.setVisibility(View.VISIBLE);
-                    String label = mode == ImageEnhancer.MODE_4X ? "4x Ultra" : mode == ImageEnhancer.MODE_V2 ? "V2 Crisp" : "2x HD";
-                    setBanner(hdStatus, "Berhasil (" + label + ")!\n" + r.srcW + "×" + r.srcH + " → " + r.outW + "×" + r.outH
+                    setBanner(hdStatus, "Berhasil (" + modeLabel + ")!\n" + r.srcW + "×" + r.srcH + " → " + r.outW + "×" + r.outH
                             + "  ·  " + ImageEnhancer.fmtBytes(r.srcBytes) + " → " + ImageEnhancer.fmtBytes(r.outBytes), "success");
-                    host.toast("Foto HD siap disimpan!", "success");
+                    host.toast("Foto HD (" + modeLabel + ") siap disimpan!", "success");
                 });
             } catch (Exception e) {
                 host.handler().post(() -> {
-                    setBusy(hdPickPhotoBtn, hdSpin, false, "Pilih Foto & HD-kan");
+                    hdBusy = false;
+                    setBusy(hdRunBtn, hdSpin, false, "Enchanted");
+                    hdRunBtn.setAlpha(1f);
                     setBanner(hdStatus, "Gagal: " + e.getMessage(), "error");
                 });
             }
