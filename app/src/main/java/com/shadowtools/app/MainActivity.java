@@ -224,8 +224,11 @@ public class MainActivity extends Activity {
     }
 
     private boolean verifyAppIntegrity() {
-        if (!EXPECTED_PACKAGE_NAME.equals(getPackageName())) {
-            Log.e(TAG, "Integrity check failed: unexpected package name " + getPackageName());
+        String pkg = getPackageName();
+        boolean validPkg = EXPECTED_PACKAGE_NAME.equals(pkg)
+                || (BuildConfig.DEBUG && (EXPECTED_PACKAGE_NAME + ".debug").equals(pkg));
+        if (!validPkg) {
+            Log.e(TAG, "Integrity check failed: unexpected package name " + pkg);
             finishAffinity();
             return false;
         }
