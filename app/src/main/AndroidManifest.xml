@@ -56,11 +56,13 @@
 
         <activity
             android:name="com.shadowtools.app.AnimeActivity"
+            android:label="ShadowNime"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|smallestScreenSize|screenLayout|uiMode" />
 
         <activity
             android:name="com.shadowtools.app.AnimePlayerActivity"
+            android:label="ShadowNime"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|smallestScreenSize|screenLayout|uiMode" />
 

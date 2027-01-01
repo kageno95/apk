@@ -322,6 +322,250 @@ public class ShadowIconView extends View {
                 path.lineTo(11, 18);
                 canvas.drawPath(path, paint);
                 break;
+            case "play_fill":
+                paint.setStyle(Paint.Style.FILL);
+                path.moveTo(7, 4.5f);
+                path.lineTo(19.5f, 12);
+                path.lineTo(7, 19.5f);
+                path.close();
+                canvas.drawPath(path, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                break;
+            case "pause":
+                paint.setStyle(Paint.Style.FILL);
+                rect.set(6, 5, 10, 19);
+                canvas.drawRoundRect(rect, 1.2f, 1.2f, paint);
+                rect.set(14, 5, 18, 19);
+                canvas.drawRoundRect(rect, 1.2f, 1.2f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                break;
+            case "skip_prev":
+                paint.setStyle(Paint.Style.FILL);
+                rect.set(5, 5.5f, 7.5f, 18.5f);
+                canvas.drawRoundRect(rect, 1f, 1f, paint);
+                path.moveTo(18.5f, 5.5f);
+                path.lineTo(9, 12);
+                path.lineTo(18.5f, 18.5f);
+                path.close();
+                canvas.drawPath(path, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                break;
+            case "skip_next":
+                paint.setStyle(Paint.Style.FILL);
+                rect.set(16.5f, 5.5f, 19, 18.5f);
+                canvas.drawRoundRect(rect, 1f, 1f, paint);
+                path.moveTo(5.5f, 5.5f);
+                path.lineTo(15, 12);
+                path.lineTo(5.5f, 18.5f);
+                path.close();
+                canvas.drawPath(path, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                break;
+            case "rewind_10":
+                rect.set(4, 5, 20, 21);
+                canvas.drawArc(rect, -90, 270, false, paint);
+                path.moveTo(12, 5);
+                path.lineTo(8.5f, 2.5f);
+                path.moveTo(12, 5);
+                path.lineTo(8.5f, 7.8f);
+                canvas.drawPath(path, paint);
+                canvas.drawLine(9.5f, 11, 9.5f, 16, paint);
+                rect.set(12.2f, 11, 16, 16);
+                canvas.drawRoundRect(rect, 1.8f, 1.8f, paint);
+                break;
+            case "forward_10":
+                rect.set(4, 5, 20, 21);
+                canvas.drawArc(rect, -90, -270, false, paint);
+                path.moveTo(12, 5);
+                path.lineTo(15.5f, 2.5f);
+                path.moveTo(12, 5);
+                path.lineTo(15.5f, 7.8f);
+                canvas.drawPath(path, paint);
+                canvas.drawLine(9.5f, 11, 9.5f, 16, paint);
+                rect.set(12.2f, 11, 16, 16);
+                canvas.drawRoundRect(rect, 1.8f, 1.8f, paint);
+                break;
+            case "fast_forward":
+                paint.setStyle(Paint.Style.FILL);
+                path.moveTo(3.5f, 6);
+                path.lineTo(12, 12);
+                path.lineTo(3.5f, 18);
+                path.close();
+                path.moveTo(12.5f, 6);
+                path.lineTo(21, 12);
+                path.lineTo(12.5f, 18);
+                path.close();
+                canvas.drawPath(path, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                break;
+            case "bookmark":
+                path.moveTo(6, 4);
+                path.lineTo(18, 4);
+                path.lineTo(18, 20);
+                path.lineTo(12, 15.5f);
+                path.lineTo(6, 20);
+                path.close();
+                canvas.drawPath(path, paint);
+                break;
+            case "bookmark_fill":
+                paint.setStyle(Paint.Style.FILL);
+                path.moveTo(6, 4);
+                path.lineTo(18, 4);
+                path.lineTo(18, 20);
+                path.lineTo(12, 15.5f);
+                path.lineTo(6, 20);
+                path.close();
+                canvas.drawPath(path, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                break;
+            case "star":
+                paint.setStyle(Paint.Style.FILL);
+                path.moveTo(12, 2.8f);
+                path.lineTo(14.8f, 8.6f);
+                path.lineTo(21.2f, 9.5f);
+                path.lineTo(16.6f, 14f);
+                path.lineTo(17.7f, 20.4f);
+                path.lineTo(12, 17.3f);
+                path.lineTo(6.3f, 20.4f);
+                path.lineTo(7.4f, 14f);
+                path.lineTo(2.8f, 9.5f);
+                path.lineTo(9.2f, 8.6f);
+                path.close();
+                canvas.drawPath(path, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                break;
+            case "calendar":
+                rect.set(3.5f, 5.5f, 20.5f, 20.5f);
+                canvas.drawRoundRect(rect, 2.5f, 2.5f, paint);
+                canvas.drawLine(3.5f, 10, 20.5f, 10, paint);
+                canvas.drawLine(8, 3.2f, 8, 7, paint);
+                canvas.drawLine(16, 3.2f, 16, 7, paint);
+                break;
+            case "grid":
+                rect.set(4, 4, 10.5f, 10.5f);
+                canvas.drawRoundRect(rect, 1.8f, 1.8f, paint);
+                rect.set(13.5f, 4, 20, 10.5f);
+                canvas.drawRoundRect(rect, 1.8f, 1.8f, paint);
+                rect.set(4, 13.5f, 10.5f, 20);
+                canvas.drawRoundRect(rect, 1.8f, 1.8f, paint);
+                rect.set(13.5f, 13.5f, 20, 20);
+                canvas.drawRoundRect(rect, 1.8f, 1.8f, paint);
+                break;
+            case "list":
+                canvas.drawLine(9, 6.5f, 20, 6.5f, paint);
+                canvas.drawLine(9, 12, 20, 12, paint);
+                canvas.drawLine(9, 17.5f, 20, 17.5f, paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(5, 6.5f, 1.3f, paint);
+                canvas.drawCircle(5, 12, 1.3f, paint);
+                canvas.drawCircle(5, 17.5f, 1.3f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                break;
+            case "sort":
+                canvas.drawLine(8, 5, 8, 19, paint);
+                path.moveTo(4.5f, 8.5f);
+                path.lineTo(8, 5);
+                path.lineTo(11.5f, 8.5f);
+                canvas.drawPath(path, paint);
+                path.reset();
+                canvas.drawLine(16, 5, 16, 19, paint);
+                path.moveTo(12.5f, 15.5f);
+                path.lineTo(16, 19);
+                path.lineTo(19.5f, 15.5f);
+                canvas.drawPath(path, paint);
+                break;
+            case "fullscreen":
+                path.moveTo(4, 9);
+                path.lineTo(4, 4);
+                path.lineTo(9, 4);
+                path.moveTo(15, 4);
+                path.lineTo(20, 4);
+                path.lineTo(20, 9);
+                path.moveTo(20, 15);
+                path.lineTo(20, 20);
+                path.lineTo(15, 20);
+                path.moveTo(9, 20);
+                path.lineTo(4, 20);
+                path.lineTo(4, 15);
+                canvas.drawPath(path, paint);
+                break;
+            case "fullscreen_exit":
+                path.moveTo(9, 4);
+                path.lineTo(9, 9);
+                path.lineTo(4, 9);
+                path.moveTo(15, 4);
+                path.lineTo(15, 9);
+                path.lineTo(20, 9);
+                path.moveTo(20, 15);
+                path.lineTo(15, 15);
+                path.lineTo(15, 20);
+                path.moveTo(9, 20);
+                path.lineTo(9, 15);
+                path.lineTo(4, 15);
+                canvas.drawPath(path, paint);
+                break;
+            case "refresh":
+                rect.set(4.5f, 4.5f, 19.5f, 19.5f);
+                canvas.drawArc(rect, -40, 290, false, paint);
+                path.moveTo(16.5f, 4.5f);
+                path.lineTo(19.5f, 8.5f);
+                path.lineTo(15, 9.5f);
+                canvas.drawPath(path, paint);
+                break;
+            case "check":
+                path.moveTo(5, 12.5f);
+                path.lineTo(9.8f, 17.3f);
+                path.lineTo(19.2f, 7.2f);
+                canvas.drawPath(path, paint);
+                break;
+            case "chevron_right":
+                path.moveTo(9.5f, 6);
+                path.lineTo(15.5f, 12);
+                path.lineTo(9.5f, 18);
+                canvas.drawPath(path, paint);
+                break;
+            case "compass":
+                canvas.drawCircle(12, 12, 8.8f, paint);
+                path.moveTo(16.2f, 7.8f);
+                path.lineTo(13.8f, 13.8f);
+                path.lineTo(7.8f, 16.2f);
+                path.lineTo(10.2f, 10.2f);
+                path.close();
+                canvas.drawPath(path, paint);
+                break;
+            case "external":
+                path.moveTo(14, 4);
+                path.lineTo(20, 4);
+                path.lineTo(20, 10);
+                path.moveTo(10, 14);
+                path.lineTo(20, 4);
+                path.moveTo(18, 13.5f);
+                path.lineTo(18, 19);
+                path.lineTo(5, 19);
+                path.lineTo(5, 6);
+                path.lineTo(10.5f, 6);
+                canvas.drawPath(path, paint);
+                break;
+            case "settings":
+                canvas.drawCircle(12, 12, 3.3f, paint);
+                canvas.drawCircle(12, 12, 7.2f, paint);
+                canvas.drawLine(12, 2.8f, 12, 4.8f, paint);
+                canvas.drawLine(12, 19.2f, 12, 21.2f, paint);
+                canvas.drawLine(2.8f, 12, 4.8f, 12, paint);
+                canvas.drawLine(19.2f, 12, 21.2f, 12, paint);
+                canvas.drawLine(5.5f, 5.5f, 6.9f, 6.9f, paint);
+                canvas.drawLine(17.1f, 17.1f, 18.5f, 18.5f, paint);
+                canvas.drawLine(18.5f, 5.5f, 17.1f, 6.9f, paint);
+                canvas.drawLine(6.9f, 17.1f, 5.5f, 18.5f, paint);
+                break;
+            case "gauge":
+                rect.set(3.5f, 5, 20.5f, 22);
+                canvas.drawArc(rect, 180, 180, false, paint);
+                canvas.drawLine(12, 14.5f, 16.5f, 9.5f, paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(12, 14.5f, 1.8f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                break;
             case "sparkles":
             default:
                 path.moveTo(12, 3);

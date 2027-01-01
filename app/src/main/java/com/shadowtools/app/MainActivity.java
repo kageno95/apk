@@ -1406,7 +1406,7 @@ public class MainActivity extends Activity {
             setSidebarOpen(false);
             hideKeyboard();
             startActivity(new Intent(this, AnimeActivity.class));
-            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+            overridePendingTransition(R.anim.shadow_page_enter, R.anim.shadow_page_exit);
             return;
         }
         if (viewId.equals(activeView)) {

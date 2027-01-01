@@ -44,6 +44,28 @@ final class AnimeApi {
     private static CacheEntry<List<ScheduleDay>> scheduleCache;
     private static CacheEntry<List<GenreItem>> genresCache;
     private static final Map<String, CacheEntry<AnimeDetail>> detailCache = new HashMap<>();
+    private static final Map<String, CacheEntry<EpisodeDetail>> episodeCache = new HashMap<>();
+
+    static AnimeDetail getCachedDetail(String animeId) {
+        if (animeId == null || animeId.isEmpty()) return null;
+        synchronized (detailCache) {
+            CacheEntry<AnimeDetail> cached = detailCache.get(animeId);
+            if (cached != null && cached.valid()) return cached.data;
+        }
+        return null;
+    }
+
+    static void clearCache() {
+        homeCache = null;
+        scheduleCache = null;
+        genresCache = null;
+        synchronized (detailCache) {
+            detailCache.clear();
+        }
+        synchronized (episodeCache) {
+            episodeCache.clear();
+        }
+    }
 
     static final class AnimeItem {
         final String animeId;
@@ -367,6 +389,10 @@ final class AnimeApi {
     }
 
     static EpisodeDetail fetchEpisode(String episodeId) throws Exception {
+        synchronized (episodeCache) {
+            CacheEntry<EpisodeDetail> cached = episodeCache.get(episodeId);
+            if (cached != null && cached.valid()) return cached.data;
+        }
         String enc = URLEncoder.encode(episodeId, "UTF-8");
         JSONObject root = getJson(BASE + "/episode/" + enc);
         JSONObject d = root.optJSONObject("data");
@@ -413,6 +439,9 @@ final class AnimeApi {
                     if (!qg.servers.isEmpty()) ed.qualities.add(qg);
                 }
             }
+        }
+        synchronized (episodeCache) {
+            episodeCache.put(episodeId, new CacheEntry<>(ed));
         }
         return ed;
     }

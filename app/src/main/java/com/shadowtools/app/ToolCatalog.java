@@ -197,9 +197,9 @@ public final class ToolCatalog {
                     "Perbesar & pertajam foto 2x / 4x / V2 langsung di perangkat (tanpa limit).",
                     "", "", "HD", true, false),
 
-            new Tool("anime", "Fitur Lain", "Streaming Anime", "Anime", "STREAMING SUB INDO", "film",
-                    "Streaming ", "Anime",
-                    "Nonton anime subtitle Indonesia gratis dalam mode layar penuh (Guest otomatis).",
+            new Tool("anime", "Fitur Lain", "ShadowNime", "ShadowNime", "STREAMING SUB INDO", "play_fill",
+                    "Shadow", "Nime",
+                    "Streaming anime subtitle Indonesia gratis dalam mode layar penuh tanpa login.",
                     "", "", "SUB ID", true, false)
     );
 
