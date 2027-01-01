@@ -105,18 +105,15 @@ jobs:
             ls -la "$RELEASE_DIR" || true
             exit 1
           fi
-
           OUTPUT_NAME="${APP_NAME}-v${VERSION_NAME}-vc${VERSION_CODE}-release.apk"
           OUTPUT_APK="dist/${OUTPUT_NAME}"
           mkdir -p dist
           cp "$SIGNED_APK" "$OUTPUT_APK"
-
           BUILD_TOOLS_DIR="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           if [ -z "$BUILD_TOOLS_DIR" ]; then
             echo "::error::Android build-tools not found."
             exit 1
           fi
-
           BADGING="$("${BUILD_TOOLS_DIR}/aapt" dump badging "$OUTPUT_APK")"
           PKG_LINE="$(echo "$BADGING" | grep '^package: ')"
           echo "$PKG_LINE"
@@ -127,14 +124,12 @@ jobs:
             echo "::error::Release APK must not be debuggable."
             exit 1
           fi
-
           VERIFY_OUT="$("${BUILD_TOOLS_DIR}/apksigner" verify --verbose --print-certs "$OUTPUT_APK")"
           echo "$VERIFY_OUT"
           if echo "$VERIFY_OUT" | grep -qi "CN=Android Debug"; then
             echo "::error::Release APK uses Android Debug signing."
             exit 1
           fi
-
           echo "OUTPUT_NAME=${OUTPUT_NAME}" >> "$GITHUB_ENV"
           echo "OUTPUT_APK=${OUTPUT_APK}" >> "$GITHUB_ENV"
 
@@ -162,3 +157,4 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 # Rebuild latest main source requested via .update.
+# Trigger: latest main commit 681155cc7bec5807e45d04d348bfe0aad06a8e44.
