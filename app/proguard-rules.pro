@@ -2,6 +2,7 @@
 
 # Keep manifest-declared components so Android can instantiate them in release builds.
 -keep class com.shadowtools.app.MainActivity { *; }
+-keep class com.shadowtools.app.ClipboardReaderActivity { *; }
 -keep class com.shadowtools.app.FloatingTikTokService { *; }
 -keep class com.shadowtools.app.TikTokAccessibilityService { *; }
 

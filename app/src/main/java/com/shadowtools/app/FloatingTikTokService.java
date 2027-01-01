@@ -288,30 +288,32 @@ public class FloatingTikTokService extends Service {
                 return;
             }
 
-            // 2. Try TikTok Share -> Copy Link via Accessibility
+            // 2. Try TikTok Share -> Copy Link via Accessibility (with focus clipboard read + retry)
             showBottomPopup("Mengambil link TikTok...", false);
             acc.tryAutoCopyTikTokLink(url -> {
                 if (url != null && !url.isEmpty()) {
                     fetchAndDownloadTikTok(url);
                 } else {
-                    String clipUrl = readTikTokUrlFromClipboard();
-                    if (clipUrl != null) {
-                        fetchAndDownloadTikTok(clipUrl);
-                    } else {
-                        showBottomPopup("Gagal ambil link, salin link TikTok dulu", true);
-                    }
+                    showBottomPopup("Gagal ambil link, salin link TikTok dulu", true);
                 }
             });
             return;
         }
 
-        // Fallback when Accessibility Service is not enabled: check clipboard for TikTok link
+        // Fallback when Accessibility Service is not enabled: read clipboard (with focus for Android 10+)
         String clipUrl = readTikTokUrlFromClipboard();
         if (clipUrl != null) {
             fetchAndDownloadTikTok(clipUrl);
-        } else {
-            showBottomPopup("Khusus buka tiktok", true);
+            return;
         }
+        ClipboardReaderActivity.requestRead(this, text -> {
+            String focusUrl = TikTokAccessibilityService.extractTikTokUrl(text);
+            if (focusUrl != null) {
+                fetchAndDownloadTikTok(focusUrl);
+            } else {
+                showBottomPopup("Khusus buka tiktok", true);
+            }
+        });
     }
 
     private String readTikTokUrlFromClipboard() {

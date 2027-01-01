@@ -164,11 +164,11 @@ public class TikTokAccessibilityService extends AccessibilityService {
     }
 
     /**
-     * Attempts to copy the current TikTok video link via Share -> Copy Link buttons.
+     * Attempts to copy the current TikTok video link via Share -> Copy Link buttons,
+     * then reads the clipboard with window focus via ClipboardReaderActivity (required on Android 10+).
      * Always invokes callback on the main thread with either the extracted URL or null.
      */
     public void tryAutoCopyTikTokLink(LinkCallback callback) {
-        final String beforeClip = readClipboardText();
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) {
             callback.onResult(null);
@@ -187,11 +187,16 @@ public class TikTokAccessibilityService extends AccessibilityService {
                 "bagikan", "share", "share video", "bagikan video"
         });
         if (!shareClicked) {
-            callback.onResult(extractTikTokUrl(beforeClip));
+            readClipboardWithFocusRetry(1, callback);
             return;
         }
 
         // Wait for share sheet to appear, then click "Copy link" / "Salin tautan"
+        tryClickCopyLink(0, callback);
+    }
+
+    private void tryClickCopyLink(int attempt, LinkCallback callback) {
+        long delayMs = attempt == 0 ? 600L : 450L;
         handler.postDelayed(() -> {
             AccessibilityNodeInfo sheetRoot = getRootInActiveWindow();
             boolean copiedClicked = false;
@@ -200,25 +205,38 @@ public class TikTokAccessibilityService extends AccessibilityService {
                         "salin tautan", "copy link", "salin link"
                 });
             }
-            if (!copiedClicked) {
-                // Retry once more slightly later for slower devices
-                handler.postDelayed(() -> {
-                    AccessibilityNodeInfo retryRoot = getRootInActiveWindow();
-                    if (retryRoot != null) {
-                        clickMatchingNode(retryRoot, new String[]{
-                                "salin tautan", "copy link", "salin link"
-                        });
-                    }
-                    handler.postDelayed(() -> callback.onResult(extractTikTokUrl(readClipboardText())), 550L);
-                }, 400L);
-                return;
+            if (copiedClicked) {
+                // Give TikTok a moment to write the link to clipboard & show "Tautan disalin",
+                // then read via ClipboardReaderActivity (has window focus for Android 10+).
+                handler.postDelayed(() -> readClipboardWithFocusRetry(2, callback), 650L);
+            } else if (attempt < 2) {
+                tryClickCopyLink(attempt + 1, callback);
+            } else {
+                // Share sheet didn't match; still check clipboard with focus as last resort
+                readClipboardWithFocusRetry(1, callback);
             }
-            handler.postDelayed(() -> {
-                String afterClip = readClipboardText();
-                String url = extractTikTokUrl(afterClip);
+        }, delayMs);
+    }
+
+    private void readClipboardWithFocusRetry(int attemptsLeft, LinkCallback callback) {
+        // Fast path: direct read (works on Android < 10 or if already focused)
+        String direct = extractTikTokUrl(readClipboardText());
+        if (direct != null) {
+            callback.onResult(direct);
+            return;
+        }
+
+        // Reliable Android 10+ path: tiny transparent activity briefly acquires focus to read clipboard
+        ClipboardReaderActivity.requestRead(this, clipText -> {
+            String url = extractTikTokUrl(clipText);
+            if (url != null) {
                 callback.onResult(url);
-            }, 500L);
-        }, 650L);
+            } else if (attemptsLeft > 1) {
+                handler.postDelayed(() -> readClipboardWithFocusRetry(attemptsLeft - 1, callback), 700L);
+            } else {
+                callback.onResult(null);
+            }
+        });
     }
 
     private boolean clickMatchingNode(AccessibilityNodeInfo node, String[] keywords) {

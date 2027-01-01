@@ -45,6 +45,15 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name="com.shadowtools.app.ClipboardReaderActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name="com.shadowtools.app.FloatingTikTokService"
             android:enabled="true"
