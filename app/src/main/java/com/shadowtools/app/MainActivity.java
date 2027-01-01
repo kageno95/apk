@@ -133,7 +133,18 @@ public class MainActivity extends Activity {
     private LinearLayout ampremView;
     private LinearLayout historyView;
     private LinearLayout storageView;
+    private View authAdminView;
+    private View authGateView;
     private FrameLayout tiktokFloatBtn;
+
+    // Auth & RBAC state
+    private AuthManager authManager;
+    private AuthViews authViews;
+    private TextView sidebarUserBadge;
+    private View sidebarAmGroupLabel;
+    private View sidebarAccountGroupLabel;
+    private View sidebarAdminItem;
+    private View sidebarLogoutItem;
 
     // Downloader View refs
     private TextView toolEyebrowText;
@@ -231,6 +242,7 @@ public class MainActivity extends Activity {
 
         apiExecutor = Executors.newCachedThreadPool();
         imageExecutor = Executors.newFixedThreadPool(4);
+        authManager = new AuthManager(this);
 
         buildRootUi();
 
@@ -239,13 +251,16 @@ public class MainActivity extends Activity {
 
         // Start on Home with exact comet splash loader from index-fdci9v.html
         applyViewImmediately("home");
+        refreshAccessUi();
         if (loaderOverlay != null) {
             ambientBg.setPaused(true);
             loaderOverlay.show(LoaderOverlayView.MODE_INIT, INITIAL_LOAD_MS, () -> {
                 if (!sidebarOpen) ambientBg.setPaused(false);
-                maybeShowResumePopup(savedLastView);
+                if (authManager.isLoggedIn()) {
+                    maybeShowResumePopup(savedLastView);
+                }
             });
-        } else {
+        } else if (authManager.isLoggedIn()) {
             maybeShowResumePopup(savedLastView);
         }
     }
@@ -342,6 +357,21 @@ public class MainActivity extends Activity {
             @Override public Handler handler() { return mainHandler; }
         });
 
+        authViews = new AuthViews(this, authManager, new AuthViews.Host() {
+            @Override public void onAuthSuccess(AuthManager.UserRecord user) {
+                refreshAccessUi();
+                applyViewImmediately("home");
+            }
+            @Override public void onOAuthClicked(String provider) { handleOAuthClick(provider); }
+            @Override public void toast(String msg, String type) { MainActivity.this.toast(msg, type); }
+            @Override public void hideKeyboard() { MainActivity.this.hideKeyboard(); }
+            @Override public void navigateHome() { navigateTo("home"); }
+            @Override public void refreshAccessUi() { MainActivity.this.refreshAccessUi(); }
+            @Override public TouchFxOverlayView fx() { return fxOverlay; }
+            @Override public ExecutorService exec() { return apiExecutor; }
+            @Override public Handler handler() { return mainHandler; }
+        });
+
         homeView = featureViews.buildCategoryHome();
         downloadHubView = featureViews.buildDownloadHub();
         amHubView = featureViews.buildAmHub();
@@ -353,6 +383,7 @@ public class MainActivity extends Activity {
         ampremView = buildAmpremView();
         historyView = buildHistoryView();
         storageView = buildStorageManagerView();
+        authAdminView = authViews.buildAdminView();
 
         pageContainer.addView(homeView, matchWrap());
         pageContainer.addView(downloadHubView, matchWrap());
@@ -365,6 +396,7 @@ public class MainActivity extends Activity {
         pageContainer.addView(ampremView, matchWrap());
         pageContainer.addView(historyView, matchWrap());
         pageContainer.addView(storageView, matchWrap());
+        pageContainer.addView(authAdminView, matchWrap());
 
         mainScroll.addView(pageContainer, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -398,6 +430,10 @@ public class MainActivity extends Activity {
         sidebar.setTranslationX(-drawerWidth);
         sidebar.setVisibility(View.GONE);
         root.addView(sidebar, sbLp);
+
+        // Layer 4b: Auth Gate overlay (Setup Admin / Login / Register)
+        authGateView = authViews.buildAuthGate();
+        root.addView(authGateView, matchParent());
 
         // Layer 5: Toast stack at bottom
         toastContainer = new LinearLayout(this);
@@ -568,6 +604,17 @@ public class MainActivity extends Activity {
         subLp.topMargin = dp(3);
         brandBlock.addView(sbSub, subLp);
 
+        sidebarUserBadge = new TextView(this);
+        sidebarUserBadge.setTextColor(ShadowTheme.TEXT_SOFT);
+        sidebarUserBadge.setTextSize(11f);
+        sidebarUserBadge.setTypeface(ShadowTheme.SANS_MEDIUM);
+        sidebarUserBadge.setPadding(dp(8), dp(4), dp(8), dp(4));
+        sidebarUserBadge.setBackground(ShadowTheme.pill(ShadowTheme.PANEL_ELEVATED, ShadowTheme.LINE, dp(1)));
+        sidebarUserBadge.setVisibility(View.GONE);
+        LinearLayout.LayoutParams ubLp = wrapWrap();
+        ubLp.topMargin = dp(10);
+        brandBlock.addView(sidebarUserBadge, ubLp);
+
         brandWrap.addView(brandBlock, matchWrap());
         View divider = new View(this);
         divider.setBackgroundColor(ShadowTheme.LINE_TOPBAR);
@@ -592,6 +639,9 @@ public class MainActivity extends Activity {
                 groupLabel.setLetterSpacing(0.14f);
                 groupLabel.setTypeface(ShadowTheme.SANS_BOLD);
                 groupLabel.setPadding(dp(12), dp(14), dp(12), dp(6));
+                if ("Alight Motion".equals(tool.group)) {
+                    sidebarAmGroupLabel = groupLabel;
+                }
                 navList.addView(groupLabel);
             }
 
@@ -648,10 +698,83 @@ public class MainActivity extends Activity {
             sidebarItemLabels.put(tool.id, label);
         }
 
+        // Account section (Admin Data + Logout)
+        TextView accGroup = new TextView(this);
+        accGroup.setText("AKUN");
+        accGroup.setTextColor(ShadowTheme.SIDE_SUB);
+        accGroup.setTextSize(10f);
+        accGroup.setLetterSpacing(0.14f);
+        accGroup.setTypeface(ShadowTheme.SANS_BOLD);
+        accGroup.setPadding(dp(12), dp(14), dp(12), dp(6));
+        sidebarAccountGroupLabel = accGroup;
+        navList.addView(accGroup);
+
+        LinearLayout adminItem = buildSimpleSidebarItem("Data Admin", "crown", ShadowTheme.GOLD, "ADMIN", () -> {
+            setSidebarOpen(false);
+            navigateTo("auth-admin");
+        });
+        sidebarAdminItem = adminItem;
+        LinearLayout.LayoutParams admLp = matchWrap();
+        admLp.bottomMargin = dp(4);
+        navList.addView(adminItem, admLp);
+
+        LinearLayout logoutItem = buildSimpleSidebarItem("Keluar", "arrow_up_right", ShadowTheme.RED2, null, () -> {
+            setSidebarOpen(false);
+            authManager.logout();
+            toast("Berhasil keluar.", "info");
+            applyViewImmediately("home");
+            refreshAccessUi();
+        });
+        sidebarLogoutItem = logoutItem;
+        LinearLayout.LayoutParams loLp = matchWrap();
+        loLp.bottomMargin = dp(4);
+        navList.addView(logoutItem, loLp);
+
         scroll.addView(navList, matchWrap());
         drawer.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         return drawer;
+    }
+
+    private LinearLayout buildSimpleSidebarItem(String title, String iconName, int accent, String badgeText, Runnable onClick) {
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.HORIZONTAL);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(12), dp(11), dp(12), dp(11));
+        item.setMinimumHeight(dp(46));
+        item.setContentDescription(title);
+
+        ShadowIconView icon = new ShadowIconView(this, iconName, accent);
+        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        icLp.setMarginEnd(dp(12));
+        item.addView(icon, icLp);
+
+        TextView label = new TextView(this);
+        label.setText(title);
+        label.setTextColor(ShadowTheme.TEXT_NAV);
+        label.setTextSize(13.5f);
+        label.setTypeface(ShadowTheme.SANS_MEDIUM);
+        item.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (badgeText != null) {
+            TextView badge = new TextView(this);
+            badge.setText(badgeText);
+            badge.setTextColor(accent);
+            badge.setTextSize(9.5f);
+            badge.setTypeface(ShadowTheme.SANS_BOLD);
+            badge.setPadding(dp(7), dp(2), dp(7), dp(2));
+            badge.setBackground(ShadowTheme.pill(
+                    ShadowTheme.alphaColor(accent, 28),
+                    ShadowTheme.alphaColor(accent, 110),
+                    dp(1)
+            ));
+            item.addView(badge);
+        }
+
+        item.setBackground(ShadowTheme.rippleSurface(Color.TRANSPARENT, 0, 0, dp(11), 0x1AFFFFFF));
+        item.setOnClickListener(v -> onClick.run());
+        ShadowTheme.applyFx(item, fxOverlay, accent, 11f, icon, null);
+        return item;
     }
 
     private LinearLayout.LayoutParams makeGridCellLp(boolean isLeft) {
@@ -1400,8 +1523,91 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void refreshAccessUi() {
+        boolean loggedIn = authManager != null && authManager.isLoggedIn();
+        boolean canAm = loggedIn && authManager.canAccessAm();
+        boolean isAdmin = loggedIn && authManager.isAdmin();
+
+        if (featureViews != null) {
+            featureViews.setAmVisible(canAm);
+        }
+        if (sidebarAmGroupLabel != null) {
+            sidebarAmGroupLabel.setVisibility(canAm ? View.VISIBLE : View.GONE);
+        }
+        for (Map.Entry<String, View> e : sidebarItemViews.entrySet()) {
+            if (AuthManager.isAmView(e.getKey())) {
+                e.getValue().setVisibility(canAm ? View.VISIBLE : View.GONE);
+            }
+        }
+        if (sidebarAccountGroupLabel != null) {
+            sidebarAccountGroupLabel.setVisibility(loggedIn ? View.VISIBLE : View.GONE);
+        }
+        if (sidebarAdminItem != null) {
+            sidebarAdminItem.setVisibility(isAdmin ? View.VISIBLE : View.GONE);
+        }
+        if (sidebarLogoutItem != null) {
+            sidebarLogoutItem.setVisibility(loggedIn ? View.VISIBLE : View.GONE);
+        }
+        if (sidebarUserBadge != null) {
+            if (loggedIn) {
+                AuthManager.UserRecord u = authManager.getCurrentUser();
+                String role = AuthManager.roleDisplayName(u.role);
+                int roleColor = isAdmin ? ShadowTheme.GOLD : (canAm ? ShadowTheme.GREEN : ShadowTheme.MUTED);
+                sidebarUserBadge.setText(u.name + " · " + role);
+                sidebarUserBadge.setTextColor(roleColor);
+                sidebarUserBadge.setBackground(ShadowTheme.pill(
+                        ShadowTheme.alphaColor(roleColor, 26),
+                        ShadowTheme.alphaColor(roleColor, 100),
+                        dp(1)
+                ));
+                sidebarUserBadge.setVisibility(View.VISIBLE);
+            } else {
+                sidebarUserBadge.setVisibility(View.GONE);
+            }
+        }
+        if (authViews != null) {
+            authViews.refreshGate();
+        }
+        if (!canAm && AuthManager.isAmView(activeView)) {
+            applyViewImmediately("home");
+        } else if (!isAdmin && AuthManager.isAdminView(activeView)) {
+            applyViewImmediately("home");
+        }
+    }
+
+    private void handleOAuthClick(String provider) {
+        String label = AuthManager.providerDisplayName(provider);
+        if (authManager.isOAuthConfigured(provider)) {
+            String endpoint = authManager.getOAuthEndpoint(provider);
+            openExternalUrl(endpoint);
+            toast("Membuka autentikasi " + label + "...", "info");
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Login " + label + " Belum Dikonfigurasi")
+                .setMessage("Endpoint OAuth " + label + " belum diatur.\n\n"
+                        + "Aplikasi ini tidak menyimpan secret/token palsu di sisi APK. "
+                        + "Silakan login sebagai Admin, buka menu Data Admin, lalu isi URL HTTPS "
+                        + "endpoint OAuth " + label + " dari backend/Firebase/Supabase kamu.")
+                .setPositiveButton("Mengerti", null)
+                .show();
+    }
+
     private void navigateTo(String viewId) {
         if (viewId == null) return;
+        if (authManager == null || !authManager.isLoggedIn()) {
+            if (authViews != null) authViews.refreshGate();
+            toast("Silakan login terlebih dahulu.", "error");
+            return;
+        }
+        if (AuthManager.isAmView(viewId) && !authManager.canAccessAm()) {
+            toast("Fitur Alight Motion terkunci. Hanya Admin & Sub Admin.", "error");
+            return;
+        }
+        if (AuthManager.isAdminView(viewId) && !authManager.isAdmin()) {
+            toast("Akses ditolak. Hanya Admin.", "error");
+            return;
+        }
         if ("anime".equals(viewId)) {
             setSidebarOpen(false);
             hideKeyboard();
@@ -1428,9 +1634,18 @@ public class MainActivity extends Activity {
     }
 
     private void applyViewImmediately(String viewId) {
-        activeView = ToolCatalog.get(viewId).id;
+        if (AuthManager.isAdminView(viewId)) {
+            if (authManager == null || !authManager.isAdmin()) {
+                viewId = "home";
+            }
+        } else {
+            if (AuthManager.isAmView(viewId) && (authManager == null || !authManager.canAccessAm())) {
+                viewId = "home";
+            }
+        }
+        activeView = AuthManager.isAdminView(viewId) ? "auth-admin" : ToolCatalog.get(viewId).id;
         boolean isHome = "home".equals(activeView);
-        if (!isHome && prefs != null) {
+        if (!isHome && !AuthManager.isAdminView(activeView) && prefs != null) {
             prefs.edit().putString(KEY_LAST_VIEW, activeView).apply();
         }
         ambientBg.setSubpage(!isHome);
@@ -1459,9 +1674,13 @@ public class MainActivity extends Activity {
         ampremView.setVisibility(View.GONE);
         historyView.setVisibility(View.GONE);
         if (storageView != null) storageView.setVisibility(View.GONE);
+        if (authAdminView != null) authAdminView.setVisibility(View.GONE);
 
         if ("home".equals(activeView)) {
             homeView.setVisibility(View.VISIBLE);
+        } else if ("auth-admin".equals(activeView)) {
+            if (authAdminView != null) authAdminView.setVisibility(View.VISIBLE);
+            if (authViews != null) authViews.renderAdminData();
         } else if ("download-hub".equals(activeView)) {
             downloadHubView.setVisibility(View.VISIBLE);
         } else if ("am-hub".equals(activeView)) {
@@ -3143,6 +3362,9 @@ public class MainActivity extends Activity {
 
     private void maybeShowResumePopup(String lastViewId) {
         if (lastViewId == null || lastViewId.isEmpty() || "home".equals(lastViewId)) return;
+        if (authManager == null || !authManager.isLoggedIn()) return;
+        if (AuthManager.isAmView(lastViewId) && !authManager.canAccessAm()) return;
+        if (AuthManager.isAdminView(lastViewId) && !authManager.isAdmin()) return;
         ToolCatalog.Tool tool = ToolCatalog.get(lastViewId);
         if ("home".equals(tool.id)) return;
 
@@ -3224,6 +3446,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (authViews != null && authViews.isGateVisible()) {
+            super.onBackPressed();
+            return;
+        }
         if (sidebarOpen) {
             setSidebarOpen(false);
             return;

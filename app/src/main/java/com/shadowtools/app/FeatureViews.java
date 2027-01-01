@@ -73,9 +73,24 @@ final class FeatureViews {
     private final AtomicBoolean bulkCancel = new AtomicBoolean(false);
     private boolean bulkRunning = false;
 
+    // Home card visibility refs (AM hidden for non-admin/sub-admin)
+    private View homeDownloadCard;
+    private View homeAmCard;
+
     FeatureViews(Activity act, Host host) {
         this.act = act;
         this.host = host;
+    }
+
+    void setAmVisible(boolean visible) {
+        if (homeAmCard != null) {
+            homeAmCard.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+        if (homeDownloadCard != null) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMarginEnd(visible ? dp(6) : 0);
+            homeDownloadCard.setLayoutParams(lp);
+        }
     }
 
     // ===================== CATEGORY CARDS (HOME) =====================
@@ -90,10 +105,12 @@ final class FeatureViews {
 
         // 2x2 attractive category grid
         LinearLayout r1 = row();
-        r1.addView(categoryCard("Download", "16 Platform · Auto · Storage", "download",
-                ShadowTheme.RED2, ShadowTheme.RED_SOFT, ShadowTheme.RED_BORDER, "16+", "download-hub"), cellLp(true));
-        r1.addView(categoryCard("Alight Motion", "Premium · Bulk · Finder", "crown",
-                ShadowTheme.GREEN, ShadowTheme.GREEN_SOFT, ShadowTheme.GREEN_BORDER, "3 TOOL", "am-hub"), cellLp(false));
+        homeDownloadCard = categoryCard("Download", "16 Platform · Auto · Storage", "download",
+                ShadowTheme.RED2, ShadowTheme.RED_SOFT, ShadowTheme.RED_BORDER, "16+", "download-hub");
+        homeAmCard = categoryCard("Alight Motion", "Premium · Bulk · Finder", "crown",
+                ShadowTheme.GREEN, ShadowTheme.GREEN_SOFT, ShadowTheme.GREEN_BORDER, "3 TOOL", "am-hub");
+        r1.addView(homeDownloadCard, cellLp(true));
+        r1.addView(homeAmCard, cellLp(false));
         v.addView(r1, margins(match(), 0, 0, 0, 12));
 
         LinearLayout r2 = row();
