@@ -8,30 +8,32 @@ import android.graphics.drawable.RippleDrawable;
 import android.util.TypedValue;
 
 /**
- * Dedicated visual theme for the Streaming Anime experience — intentionally
- * distinct from the ShadowTools red toolkit theme so entering Anime feels
- * like opening a standalone modern streaming app.
+ * Dedicated visual theme for Streaming Anime inspired by top Indonesian anime apps
+ * (Wibuku / AnimeLovers V3): true AMOLED charcoal dark background, crisp sky-blue
+ * primary accent, warm gold ratings/ranks, and rose episode badges.
+ * Intentionally distinct from ShadowTools' red toolkit theme.
  */
 final class AnimeTheme {
-    // Deep obsidian navy palette
-    static final int BG = Color.parseColor("#0A0D14");
-    static final int SURFACE = Color.parseColor("#121722");
-    static final int SURFACE_2 = Color.parseColor("#192030");
-    static final int SURFACE_3 = Color.parseColor("#222B40");
-    static final int NAV_BG = Color.parseColor("#0F131D");
-    static final int STROKE = Color.parseColor("#252F45");
+    // True dark charcoal / AMOLED palette
+    static final int BG = Color.parseColor("#0D0E12");
+    static final int SURFACE = Color.parseColor("#14161D");
+    static final int SURFACE_2 = Color.parseColor("#1C1F29");
+    static final int SURFACE_3 = Color.parseColor("#252936");
+    static final int NAV_BG = Color.parseColor("#111319");
+    static final int STROKE = Color.parseColor("#262A38");
 
-    // Primary indigo/violet accent + live coral
-    static final int ACCENT = Color.parseColor("#6366F1");
-    static final int ACCENT_LIGHT = Color.parseColor("#A5B4FC");
-    static final int ACCENT_SOFT = Color.parseColor("#266366F1");
-    static final int ACCENT_BORDER = Color.parseColor("#66818CF8");
+    // Primary sky-blue accent (Wibuku / modern streaming feel)
+    static final int ACCENT = Color.parseColor("#0EA5E9");
+    static final int ACCENT_LIGHT = Color.parseColor("#38BDF8");
+    static final int ACCENT_SOFT = Color.parseColor("#240EA5E9");
+    static final int ACCENT_BORDER = Color.parseColor("#6638BDF8");
 
     static final int LIVE = Color.parseColor("#F43F5E");
-    static final int LIVE_SOFT = Color.parseColor("#26F43F5E");
+    static final int LIVE_SOFT = Color.parseColor("#24F43F5E");
     static final int GOLD = Color.parseColor("#FBBF24");
-    static final int GREEN = Color.parseColor("#34D399");
-    static final int GREEN_SOFT = Color.parseColor("#2434D399");
+    static final int GOLD_SOFT = Color.parseColor("#26FBBF24");
+    static final int GREEN = Color.parseColor("#10B981");
+    static final int GREEN_SOFT = Color.parseColor("#2410B981");
 
     static final int TEXT = Color.parseColor("#F8FAFC");
     static final int TEXT_SEC = Color.parseColor("#CBD5E1");
@@ -75,10 +77,22 @@ final class AnimeTheme {
         return new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{
-                        Color.parseColor("#330A0D14"),
-                        Color.parseColor("#880A0D14"),
-                        Color.parseColor("#EE0A0D14"),
+                        Color.parseColor("#660D0E12"),
+                        Color.parseColor("#1A0D0E12"),
+                        Color.parseColor("#AA0D0E12"),
+                        Color.parseColor("#EE0D0E12"),
                         BG
+                }
+        );
+    }
+
+    static GradientDrawable posterBottomScrim() {
+        return new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{
+                        Color.TRANSPARENT,
+                        Color.parseColor("#00000000"),
+                        Color.parseColor("#CC0D0E12")
                 }
         );
     }
