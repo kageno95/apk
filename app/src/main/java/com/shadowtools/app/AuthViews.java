@@ -234,6 +234,22 @@ final class AuthViews {
             setBusy(loginBtn, spin, true);
             showFeedback(feedback, null, false);
             host.exec().execute(() -> {
+                SupabaseAuthClient sb = auth.getSupabase();
+                if (sb != null && sb.isConfigured()) {
+                    SupabaseAuthClient.Result sRes = sb.signInWithEmail(id, pw);
+                    host.handler().post(() -> {
+                        setBusy(loginBtn, spin, false);
+                        if (sRes.ok && sRes.user != null) {
+                            auth.startExternalSession(sRes.user);
+                            pwInput.setText("");
+                            host.toast(sRes.message, "success");
+                            host.onAuthSuccess(sRes.user);
+                        } else {
+                            showFeedback(feedback, sRes.message, true);
+                        }
+                    });
+                    return;
+                }
                 AuthManager.AuthResult res = auth.login(id, pw);
                 host.handler().post(() -> {
                     setBusy(loginBtn, spin, false);
@@ -305,6 +321,28 @@ final class AuthViews {
             setBusy(regBtn, spin, true);
             showFeedback(feedback, null, false);
             host.exec().execute(() -> {
+                SupabaseAuthClient sb = auth.getSupabase();
+                if (sb != null && sb.isConfigured()) {
+                    if (!pw.equals(pw2)) {
+                        host.handler().post(() -> {
+                            setBusy(regBtn, spin, false);
+                            showFeedback(feedback, "Konfirmasi password tidak cocok.", true);
+                        });
+                        return;
+                    }
+                    SupabaseAuthClient.Result sRes = sb.signUpWithEmail(name, id, pw);
+                    host.handler().post(() -> {
+                        setBusy(regBtn, spin, false);
+                        if (sRes.ok && sRes.user != null) {
+                            auth.startExternalSession(sRes.user);
+                            host.toast(sRes.message, "success");
+                            host.onAuthSuccess(sRes.user);
+                        } else {
+                            showFeedback(feedback, sRes.message, true);
+                        }
+                    });
+                    return;
+                }
                 AuthManager.AuthResult res = auth.registerMember(name, id, pw, pw2);
                 host.handler().post(() -> {
                     setBusy(regBtn, spin, false);
@@ -382,19 +420,21 @@ final class AuthViews {
         usersCard.addView(adminUsersList, match());
         v.addView(usersCard, margins(match(), 0, 0, 0, 12));
 
-        // OAuth Config card
+        // Supabase OAuth Config card (simple 2-field setup)
         LinearLayout oauthCard = makeCard();
         TextView oTitle = new TextView(act);
-        oTitle.setText("Konfigurasi OAuth (Google / GitHub / Facebook)");
+        oTitle.setText("Supabase Auth (Google / GitHub / Facebook)");
         oTitle.setTextColor(ShadowTheme.TEXT);
         oTitle.setTextSize(14.5f);
         oTitle.setTypeface(ShadowTheme.SANS_BOLD);
         oauthCard.addView(oTitle, margins(match(), 0, 0, 0, 6));
 
         TextView oDesc = new TextView(act);
-        oDesc.setText("Masukkan URL HTTPS endpoint OAuth dari backend/Firebase/Supabase kamu agar tombol login sosial aktif.");
+        oDesc.setText("Cukup isi Project URL & Anon Key dari Supabase. Tidak perlu deploy backend sendiri.\n"
+                + "Redirect URL di Supabase: " + SupabaseAuthClient.REDIRECT_URI);
         oDesc.setTextColor(ShadowTheme.MUTED);
         oDesc.setTextSize(12f);
+        oDesc.setLineSpacing(dp(2), 1.15f);
         oauthCard.addView(oDesc, margins(match(), 0, 0, 0, 12));
 
         adminOAuthHost = col();
@@ -425,21 +465,60 @@ final class AuthViews {
             else if (AuthManager.ROLE_SUB_ADMIN.equals(u.role)) subAdmins++;
             else members++;
         }
+        SupabaseAuthClient sb = auth.getSupabase();
+        String sbStatus = (sb != null && sb.isConfigured()) ? "Terhubung (Aktif)" : "Belum diisi (Mode Lokal)";
         adminStatsText.setText(
                 "Total Akun: " + users.size()
                         + "\n• Admin: " + admins
                         + "   • Sub Admin: " + subAdmins
                         + "   • Member: " + members
-                        + "\n\nHak Akses AM: Hanya Admin & Sub Admin"
+                        + "\n\nSupabase Auth: " + sbStatus
+                        + "\nHak Akses AM: Hanya Admin & Sub Admin"
         );
 
         for (AuthManager.UserRecord u : users) {
             adminUsersList.addView(buildUserRow(u), margins(match(), 0, 0, 0, 8));
         }
 
-        buildOAuthConfigRow(adminOAuthHost, AuthManager.PROVIDER_GOOGLE);
-        buildOAuthConfigRow(adminOAuthHost, AuthManager.PROVIDER_GITHUB);
-        buildOAuthConfigRow(adminOAuthHost, AuthManager.PROVIDER_FACEBOOK);
+        buildSupabaseConfigForm(adminOAuthHost);
+    }
+
+    private void buildSupabaseConfigForm(LinearLayout hostBox) {
+        SupabaseAuthClient sb = auth.getSupabase();
+        hostBox.addView(fieldLabel("Supabase Project URL"));
+        EditText urlInput = inputField("https://xxxx.supabase.co", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        urlInput.setText(sb.getUrl());
+        hostBox.addView(urlInput, margins(match(), 0, 0, 0, 10));
+
+        hostBox.addView(fieldLabel("Supabase Anon Key (Publishable)"));
+        EditText keyInput = inputField("eyJhbGciOiJIUzI1NiIs...", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        keyInput.setText(sb.getAnonKey());
+        hostBox.addView(keyInput, margins(match(), 0, 0, 0, 12));
+
+        LinearLayout btnRow = row();
+        Button saveBtn = primaryBtn("Simpan Supabase");
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        sLp.setMarginEnd(dp(8));
+        saveBtn.setOnClickListener(v -> {
+            host.hideKeyboard();
+            AuthManager.AuthResult res = sb.saveConfig(txt(urlInput), txt(keyInput));
+            host.toast(res.message, res.ok ? "success" : "error");
+            renderAdminData();
+        });
+        btnRow.addView(saveBtn, sLp);
+
+        Button testBtn = secondaryBtn("Test Koneksi", ShadowTheme.CYAN);
+        testBtn.setOnClickListener(v -> {
+            host.hideKeyboard();
+            sb.saveConfig(txt(urlInput), txt(keyInput));
+            host.toast("Menghubungi Supabase...", "info");
+            host.exec().execute(() -> {
+                SupabaseAuthClient.Result res = sb.testConnection();
+                host.handler().post(() -> host.toast(res.message, res.ok ? "success" : "error"));
+            });
+        });
+        btnRow.addView(testBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        hostBox.addView(btnRow, match());
     }
 
     private View buildUserRow(AuthManager.UserRecord u) {

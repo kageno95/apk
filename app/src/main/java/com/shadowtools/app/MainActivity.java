@@ -263,6 +263,7 @@ public class MainActivity extends Activity {
         } else if (authManager.isLoggedIn()) {
             maybeShowResumePopup(savedLastView);
         }
+        handleOAuthIntent(getIntent());
     }
 
     private boolean verifyAppIntegrity() {
@@ -720,6 +721,9 @@ public class MainActivity extends Activity {
 
         LinearLayout logoutItem = buildSimpleSidebarItem("Keluar", "arrow_up_right", ShadowTheme.RED2, null, () -> {
             setSidebarOpen(false);
+            if (authManager.getSupabase() != null) {
+                apiExecutor.execute(() -> authManager.getSupabase().signOutRemote());
+            }
             authManager.logout();
             toast("Berhasil keluar.", "info");
             applyViewImmediately("home");
@@ -1580,17 +1584,42 @@ public class MainActivity extends Activity {
         if (authManager.isOAuthConfigured(provider)) {
             String endpoint = authManager.getOAuthEndpoint(provider);
             openExternalUrl(endpoint);
-            toast("Membuka autentikasi " + label + "...", "info");
+            toast("Membuka login " + label + "...", "info");
             return;
         }
         new AlertDialog.Builder(this)
-                .setTitle("Login " + label + " Belum Dikonfigurasi")
-                .setMessage("Endpoint OAuth " + label + " belum diatur.\n\n"
-                        + "Aplikasi ini tidak menyimpan secret/token palsu di sisi APK. "
-                        + "Silakan login sebagai Admin, buka menu Data Admin, lalu isi URL HTTPS "
-                        + "endpoint OAuth " + label + " dari backend/Firebase/Supabase kamu.")
+                .setTitle("Login " + label + " Belum Aktif")
+                .setMessage("Supabase belum dikonfigurasi.\n\n"
+                        + "Login sebagai Admin -> buka menu Data Admin -> isi Supabase Project URL & Anon Key, "
+                        + "lalu aktifkan provider " + label + " di dashboard Supabase "
+                        + "(Redirect URL: " + SupabaseAuthClient.REDIRECT_URI + ").")
                 .setPositiveButton("Mengerti", null)
                 .show();
+    }
+
+    private void handleOAuthIntent(Intent intent) {
+        if (intent == null || authManager == null || authManager.getSupabase() == null) return;
+        Uri data = intent.getData();
+        if (data == null) return;
+        if (!"shadowtools".equalsIgnoreCase(data.getScheme())
+                || !"auth".equalsIgnoreCase(data.getHost())) {
+            return;
+        }
+        intent.setData(null);
+        toast("Memverifikasi login sosial...", "info");
+        apiExecutor.execute(() -> {
+            SupabaseAuthClient.Result res = authManager.getSupabase().handleOAuthCallback(data);
+            mainHandler.post(() -> {
+                if (res.ok && res.user != null) {
+                    authManager.startExternalSession(res.user);
+                    toast(res.message, "success");
+                    refreshAccessUi();
+                    applyViewImmediately("home");
+                } else {
+                    toast(res.message, "error");
+                }
+            });
+        });
     }
 
     private void navigateTo(String viewId) {
@@ -3465,6 +3494,13 @@ public class MainActivity extends Activity {
             return;
         }
         super.onBackPressed();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleOAuthIntent(intent);
     }
 
     @Override

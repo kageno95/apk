@@ -99,9 +99,54 @@ public final class AuthManager {
 
     private final SharedPreferences prefs;
     private final SecureRandom random = new SecureRandom();
+    private final SupabaseAuthClient supabase;
 
     public AuthManager(Context ctx) {
         this.prefs = ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        this.supabase = new SupabaseAuthClient(ctx);
+    }
+
+    public SupabaseAuthClient getSupabase() {
+        return supabase;
+    }
+
+    /**
+     * Persists/updates a user authenticated via Supabase (Email or Google/GitHub/Facebook OAuth)
+     * and starts a local app session synced with the remote role.
+     */
+    public void startExternalSession(UserRecord remoteUser) {
+        if (remoteUser == null) return;
+        JSONArray arr = readUsersArray();
+        int idx = -1;
+        String normId = normalizeIdentifier(remoteUser.identifier);
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject obj = arr.optJSONObject(i);
+            if (obj != null && (remoteUser.id.equals(obj.optString("id"))
+                    || (!normId.isEmpty() && normId.equals(obj.optString("identifier"))))) {
+                idx = i;
+                break;
+            }
+        }
+        try {
+            JSONObject obj = idx >= 0 ? arr.getJSONObject(idx) : new JSONObject();
+            obj.put("id", remoteUser.id);
+            obj.put("name", remoteUser.name);
+            obj.put("identifier", normId.isEmpty() ? remoteUser.id : normId);
+            obj.put("role", remoteUser.role);
+            obj.put("provider", remoteUser.provider);
+            if (!obj.has("createdAt")) {
+                obj.put("createdAt", remoteUser.createdAt);
+            }
+            if (idx >= 0) {
+                arr.put(idx, obj);
+            } else {
+                arr.put(obj);
+            }
+            saveUsersArray(arr);
+            startSession(remoteUser.id);
+        } catch (Exception ignored) {
+            // Keep existing session state untouched on serialization failure.
+        }
     }
 
     public static boolean isAmView(String viewId) {
@@ -336,6 +381,10 @@ public final class AuthManager {
     // ===================== OAuth Provider Slots (Google / GitHub / Facebook) =====================
 
     public String getOAuthEndpoint(String provider) {
+        if (supabase != null && supabase.isConfigured()) {
+            String sbUrl = supabase.buildOAuthAuthorizeUrl(provider);
+            if (!sbUrl.isEmpty()) return sbUrl;
+        }
         String key = oauthKeyFor(provider);
         if (key == null) return "";
         String url = prefs.getString(key, "");
