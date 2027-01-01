@@ -54,6 +54,16 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <activity
+            android:name="com.shadowtools.app.AnimeActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|smallestScreenSize|screenLayout|uiMode" />
+
+        <activity
+            android:name="com.shadowtools.app.AnimePlayerActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|smallestScreenSize|screenLayout|uiMode" />
+
         <service
             android:name="com.shadowtools.app.FloatingTikTokService"
             android:enabled="true"

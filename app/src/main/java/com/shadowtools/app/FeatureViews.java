@@ -101,7 +101,10 @@ final class FeatureViews {
                 ShadowTheme.GOLD, ShadowTheme.GOLD_SOFT, ShadowTheme.GOLD_BORDER, "NEW", "viu"), cellLp(true));
         r2.addView(categoryCard("Enchanted", "HD Foto 2x / 4x / V2", "wand",
                 ShadowTheme.CYAN, ShadowTheme.CYAN_SOFT, ShadowTheme.CYAN_BORDER, "HD", "enchanted"), cellLp(false));
-        v.addView(r2, margins(match(), 0, 0, 0, 20));
+        v.addView(r2, margins(match(), 0, 0, 0, 12));
+
+        // Featured Streaming Anime category card (switches to full standalone UI)
+        v.addView(animeEntryCard(), margins(match(), 0, 0, 0, 16));
 
         // Quick hint strip
         LinearLayout tip = row();
@@ -123,6 +126,53 @@ final class FeatureViews {
 
         v.addView(footer(), match());
         return v;
+    }
+
+    private View animeEntryCard() {
+        int indigo = Color.parseColor("#818CF8");
+        int indigoSoft = Color.parseColor("#2A6366F1");
+        int indigoBorder = Color.parseColor("#80818CF8");
+
+        LinearLayout c = row();
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        c.setPadding(dp(16), dp(16), dp(16), dp(16));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.parseColor("#386366F1"), Color.parseColor("#141928"), ShadowTheme.PANEL});
+        bg.setCornerRadius(dp(16));
+        bg.setStroke(dp(1), indigoBorder);
+        c.setBackground(bg);
+        c.setContentDescription("Streaming Anime");
+
+        FrameLayout icoBox = new FrameLayout(act);
+        icoBox.setBackground(ShadowTheme.roundRect(indigoSoft, indigoBorder, dp(1), dp(12)));
+        ShadowIconView iv = new ShadowIconView(act, "film", indigo);
+        icoBox.addView(iv, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        c.addView(icoBox, margins(new LinearLayout.LayoutParams(dp(44), dp(44)), 0, 0, 14, 0));
+
+        LinearLayout mid = col();
+        LinearLayout titleRow = row();
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView ttl = text("Streaming Anime", 16.5f, ShadowTheme.TEXT, true);
+        ttl.setLetterSpacing(-0.02f);
+        titleRow.addView(ttl, margins(wrap(), 0, 0, 8, 0));
+        TextView bd = text("SUB INDO", 9f, indigo, true);
+        bd.setLetterSpacing(0.08f);
+        bd.setPadding(dp(7), dp(2), dp(7), dp(2));
+        bd.setBackground(ShadowTheme.pill(indigoSoft, indigoBorder, dp(1)));
+        titleRow.addView(bd);
+        mid.addView(titleRow);
+
+        TextView sub = text("Nonton anime gratis · UI khusus layar penuh · Guest otomatis", 11.5f, ShadowTheme.MUTED, false);
+        sub.setMaxLines(2);
+        mid.addView(sub, margins(match(), 0, 3, 0, 0));
+        c.addView(mid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        ShadowIconView arr = new ShadowIconView(act, "arrow_up_right", indigo);
+        c.addView(arr, margins(new LinearLayout.LayoutParams(dp(16), dp(16)), 8, 0, 0, 0));
+
+        c.setOnClickListener(x -> host.navigate("anime"));
+        ShadowTheme.applyFx(c, host.fx(), indigo, 16f, icoBox, arr);
+        return c;
     }
 
     private View categoryCard(String name, String desc, String icon, int accent, int softBg, int border, String badge, String target) {

@@ -195,7 +195,12 @@ public final class ToolCatalog {
             new Tool("enchanted", "Fitur Lain", "Enchanted HD", "Enchanted", "ENCHANTED HD", "wand",
                     "Enchanted ", "HD",
                     "Perbesar & pertajam foto 2x / 4x / V2 langsung di perangkat (tanpa limit).",
-                    "", "", "HD", true, false)
+                    "", "", "HD", true, false),
+
+            new Tool("anime", "Fitur Lain", "Streaming Anime", "Anime", "STREAMING SUB INDO", "film",
+                    "Streaming ", "Anime",
+                    "Nonton anime subtitle Indonesia gratis dalam mode layar penuh (Guest otomatis).",
+                    "", "", "SUB ID", true, false)
     );
 
     public static Tool get(String id) {

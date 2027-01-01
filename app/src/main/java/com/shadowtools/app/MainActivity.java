@@ -1402,6 +1402,13 @@ public class MainActivity extends Activity {
 
     private void navigateTo(String viewId) {
         if (viewId == null) return;
+        if ("anime".equals(viewId)) {
+            setSidebarOpen(false);
+            hideKeyboard();
+            startActivity(new Intent(this, AnimeActivity.class));
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+            return;
+        }
         if (viewId.equals(activeView)) {
             setSidebarOpen(false);
             mainScroll.smoothScrollTo(0, 0);

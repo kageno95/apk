@@ -307,6 +307,21 @@ public class ShadowIconView extends View {
                 canvas.drawLine(10, 11, 10, 16.5f, paint);
                 canvas.drawLine(14, 11, 14, 16.5f, paint);
                 break;
+            case "sliders":
+                canvas.drawLine(4, 7, 20, 7, paint);
+                canvas.drawLine(4, 12, 20, 12, paint);
+                canvas.drawLine(4, 17, 20, 17, paint);
+                canvas.drawCircle(9, 7, 2.2f, paint);
+                canvas.drawCircle(15, 12, 2.2f, paint);
+                canvas.drawCircle(10, 17, 2.2f, paint);
+                break;
+            case "arrow_left":
+                canvas.drawLine(19, 12, 5, 12, paint);
+                path.moveTo(11, 6);
+                path.lineTo(5, 12);
+                path.lineTo(11, 18);
+                canvas.drawPath(path, paint);
+                break;
             case "sparkles":
             default:
                 path.moveTo(12, 3);
