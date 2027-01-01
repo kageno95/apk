@@ -67,6 +67,11 @@ public final class ToolCatalog {
                     "Daftar tautan yang pernah kamu proses disimpan lokal di perangkat ini.",
                     "", "", null, true, false),
 
+            new Tool("storage", "Download", "Storage Manager", "Storage", "PENYIMPANAN", "storage",
+                    "Storage ", "Manager",
+                    "Kelola video, foto, dan audio hasil unduhan Shadow Tools di perangkat ini.",
+                    "", "", "LOCAL", true, false),
+
             new Tool("youtube", "Download", "YouTube / YT Music", "YouTube", "VIDEO & PLAYLIST", "play",
                     "YouTube & ", "YT Music",
                     "Mendukung video tunggal (non-playlist), Shorts, youtu.be, maupun Playlist penuh. Link YouTube Music otomatis ke MP3.",

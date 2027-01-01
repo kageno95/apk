@@ -90,7 +90,7 @@ final class FeatureViews {
 
         // 2x2 attractive category grid
         LinearLayout r1 = row();
-        r1.addView(categoryCard("Download", "16 Platform · Auto · Riwayat", "download",
+        r1.addView(categoryCard("Download", "16 Platform · Auto · Storage", "download",
                 ShadowTheme.RED2, ShadowTheme.RED_SOFT, ShadowTheme.RED_BORDER, "16+", "download-hub"), cellLp(true));
         r1.addView(categoryCard("Alight Motion", "Premium · Bulk · Finder", "crown",
                 ShadowTheme.GREEN, ShadowTheme.GREEN_SOFT, ShadowTheme.GREEN_BORDER, "3 TOOL", "am-hub"), cellLp(false));
@@ -186,7 +186,12 @@ final class FeatureViews {
                 ShadowTheme.RED_SOFT, ShadowTheme.RED_BORDER, "auto"), cellLp(true));
         shortcuts.addView(actionTile("Riwayat", "Tautan tersimpan lokal", "clock", ShadowTheme.GOLD,
                 ShadowTheme.GOLD_SOFT, ShadowTheme.GOLD_BORDER, "history"), cellLp(false));
-        v.addView(shortcuts, margins(match(), 0, 0, 0, 16));
+        v.addView(shortcuts, margins(match(), 0, 0, 0, 10));
+
+        LinearLayout storageRow = row();
+        storageRow.addView(actionTile("Storage Manager", "Kelola video & foto terunduh", "storage", ShadowTheme.CYAN,
+                ShadowTheme.CYAN_SOFT, ShadowTheme.CYAN_BORDER, "storage"), match());
+        v.addView(storageRow, margins(match(), 0, 0, 0, 16));
 
         // Platform 2-col grid
         List<ToolCatalog.Tool> platforms = new ArrayList<>();

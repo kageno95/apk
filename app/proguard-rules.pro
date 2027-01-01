@@ -1,7 +1,9 @@
 # === Shadow Tools — R8/ProGuard release rules (100% Native UI, no WebView) ===
 
-# Keep launcher activity class name so AndroidManifest.xml can instantiate it.
+# Keep manifest-declared components so Android can instantiate them in release builds.
 -keep class com.shadowtools.app.MainActivity { *; }
+-keep class com.shadowtools.app.FloatingTikTokService { *; }
+-keep class com.shadowtools.app.TikTokAccessibilityService { *; }
 
 # Keep org.json classes used by ShadowApi for API response parsing.
 -keep class org.json.** { *; }

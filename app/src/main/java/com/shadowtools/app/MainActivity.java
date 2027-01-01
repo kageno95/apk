@@ -4,6 +4,7 @@ import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -14,14 +15,17 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -53,6 +57,7 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.InputStream;
 import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -127,6 +132,8 @@ public class MainActivity extends Activity {
     private LinearLayout downloaderView;
     private LinearLayout ampremView;
     private LinearLayout historyView;
+    private LinearLayout storageView;
+    private FrameLayout tiktokFloatBtn;
 
     // Downloader View refs
     private TextView toolEyebrowText;
@@ -165,6 +172,12 @@ public class MainActivity extends Activity {
 
     // History View refs
     private LinearLayout historyList;
+
+    // Storage Manager View refs
+    private LinearLayout storageList;
+    private TextView storageSummaryText;
+    private String storageFilter = "all";
+    private final Map<String, Button> storageFilterButtons = new LinkedHashMap<>();
 
     // Ambient pulse animators
     private ObjectAnimator onlinePingScaleX;
@@ -339,6 +352,7 @@ public class MainActivity extends Activity {
         downloaderView = buildDownloaderView();
         ampremView = buildAmpremView();
         historyView = buildHistoryView();
+        storageView = buildStorageManagerView();
 
         pageContainer.addView(homeView, matchWrap());
         pageContainer.addView(downloadHubView, matchWrap());
@@ -350,12 +364,22 @@ public class MainActivity extends Activity {
         pageContainer.addView(downloaderView, matchWrap());
         pageContainer.addView(ampremView, matchWrap());
         pageContainer.addView(historyView, matchWrap());
+        pageContainer.addView(storageView, matchWrap());
 
         mainScroll.addView(pageContainer, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         shell.addView(mainScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         root.addView(shell, matchParent());
+
+        // Floating TikTok overlay trigger button (bottom-right, visible only on TikTok page)
+        tiktokFloatBtn = buildTikTokFloatingButton();
+        FrameLayout.LayoutParams floatLp = new FrameLayout.LayoutParams(
+                dp(56), dp(56), Gravity.BOTTOM | Gravity.END);
+        floatLp.setMarginEnd(dp(18));
+        floatLp.bottomMargin = dp(24);
+        tiktokFloatBtn.setVisibility(View.GONE);
+        root.addView(tiktokFloatBtn, floatLp);
 
         // Layer 3: Sidebar scrim
         scrim = new View(this);
@@ -1173,6 +1197,189 @@ public class MainActivity extends Activity {
         return view;
     }
 
+    // ===================== STORAGE MANAGER VIEW =====================
+    private LinearLayout buildStorageManagerView() {
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        view.addView(makeEyebrow("PENYIMPANAN", false));
+
+        TextView h1 = new TextView(this);
+        h1.setText(ShadowTheme.accentTitle("Storage ", "Manager", ""));
+        h1.setTextColor(ShadowTheme.TEXT);
+        h1.setTextSize(30f);
+        h1.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        h1.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams h1Lp = wrapWrap();
+        h1Lp.topMargin = dp(14);
+        h1Lp.bottomMargin = dp(6);
+        view.addView(h1, h1Lp);
+
+        storageSummaryText = new TextView(this);
+        storageSummaryText.setText("Video, foto, dan audio hasil unduhan Shadow Tools di perangkat ini.");
+        storageSummaryText.setTextColor(ShadowTheme.MUTED);
+        storageSummaryText.setTextSize(13f);
+        storageSummaryText.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sLp = matchWrap();
+        sLp.bottomMargin = dp(14);
+        view.addView(storageSummaryText, sLp);
+
+        // Action row: Back / Refresh / Delete All
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.addView(makeBackButton(), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button refreshBtn = makeSecondaryButton("Segarkan", v -> {
+            renderStorageManager();
+            toast("Daftar penyimpanan diperbarui", "success");
+        });
+        LinearLayout.LayoutParams rfLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        rfLp.setMarginStart(dp(8));
+        actions.addView(refreshBtn, rfLp);
+
+        Button clearAll = new Button(this);
+        clearAll.setText("Hapus Semua");
+        clearAll.setAllCaps(false);
+        clearAll.setTextColor(ShadowTheme.RED2);
+        clearAll.setTextSize(12.5f);
+        clearAll.setTypeface(ShadowTheme.SANS_MEDIUM);
+        clearAll.setMinimumHeight(dp(44));
+        clearAll.setBackground(ShadowTheme.rippleSurface(
+                ShadowTheme.ERR_SOFT, ShadowTheme.ERR_BORDER, dp(1), dp(11), 0x33FF6277));
+        clearAll.setOnClickListener(v -> showDeleteAllStorageDialog());
+        ShadowTheme.applyFx(clearAll, fxOverlay, ShadowTheme.RED2, 11f, null, null);
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        cLp.setMarginStart(dp(8));
+        actions.addView(clearAll, cLp);
+
+        LinearLayout.LayoutParams aLp = matchWrap();
+        aLp.bottomMargin = dp(12);
+        view.addView(actions, aLp);
+
+        // Filter row: Semua / Video / Foto / Audio
+        LinearLayout filterRow = new LinearLayout(this);
+        filterRow.setOrientation(LinearLayout.HORIZONTAL);
+        filterRow.setGravity(Gravity.CENTER);
+        storageFilterButtons.clear();
+        String[][] filters = {
+                {"all", "Semua"},
+                {"video", "Video"},
+                {"image", "Foto"},
+                {"audio", "Audio"}
+        };
+        for (int i = 0; i < filters.length; i++) {
+            final String fid = filters[i][0];
+            Button fb = new Button(this);
+            fb.setText(filters[i][1]);
+            fb.setAllCaps(false);
+            fb.setTextSize(12f);
+            fb.setTypeface(ShadowTheme.SANS_BOLD);
+            fb.setMinimumHeight(dp(36));
+            fb.setPadding(dp(10), dp(6), dp(10), dp(6));
+            fb.setOnClickListener(v -> {
+                storageFilter = fid;
+                updateStorageFilterButtons();
+                renderStorageManager();
+            });
+            LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) fLp.setMarginStart(dp(6));
+            filterRow.addView(fb, fLp);
+            storageFilterButtons.put(fid, fb);
+        }
+        LinearLayout.LayoutParams frLp = matchWrap();
+        frLp.bottomMargin = dp(14);
+        view.addView(filterRow, frLp);
+        updateStorageFilterButtons();
+
+        storageList = new LinearLayout(this);
+        storageList.setOrientation(LinearLayout.VERTICAL);
+        view.addView(storageList, matchWrap());
+
+        view.addView(makeFooter(), matchWrap());
+        return view;
+    }
+
+    private void updateStorageFilterButtons() {
+        for (Map.Entry<String, Button> e : storageFilterButtons.entrySet()) {
+            boolean active = e.getKey().equals(storageFilter);
+            Button b = e.getValue();
+            b.setTextColor(active ? Color.WHITE : ShadowTheme.MUTED);
+            b.setBackground(active
+                    ? ShadowTheme.roundRect(ShadowTheme.RED_SOFT, ShadowTheme.RED_BORDER, dp(1), dp(99))
+                    : ShadowTheme.roundRect(ShadowTheme.PANEL_SUB, ShadowTheme.LINE, dp(1), dp(99)));
+        }
+    }
+
+    // ===================== TIKTOK FLOATING ICON TRIGGER =====================
+    private FrameLayout buildTikTokFloatingButton() {
+        FrameLayout btn = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFFED2F52, 0xFF9F1239}
+        );
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setStroke(dp(1), 0x88FFFFFF);
+        btn.setBackground(bg);
+        btn.setElevation(dp(8));
+        btn.setContentDescription("Mode Ikon Mengambang TikTok");
+
+        ShadowIconView ico = new ShadowIconView(this, "float", Color.WHITE);
+        btn.addView(ico, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        btn.setOnClickListener(v -> launchFloatingTikTokMode());
+        ShadowTheme.applyPressFeedback(btn, fxOverlay, false);
+        return btn;
+    }
+
+    private void updateTikTokFloatVisibility() {
+        if (tiktokFloatBtn == null) return;
+        boolean show = "tiktok".equals(activeView) && !sidebarOpen;
+        tiktokFloatBtn.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void launchFloatingTikTokMode() {
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            toast("Izinkan tampil di atas aplikasi lain terlebih dahulu", "error");
+            try {
+                Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+            } catch (Exception e) {
+                toast("Buka Pengaturan > Izin Overlay untuk Shadow Tools", "error");
+            }
+            return;
+        }
+
+        if (!TikTokAccessibilityService.isServiceEnabled(this)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Aktifkan Auto-Deteksi TikTok?")
+                    .setMessage("Agar ikon mengambang bisa otomatis membaca video TikTok yang sedang ditonton, aktifkan layanan aksesibilitas Shadow Tools.")
+                    .setPositiveButton("Aktifkan", (d, w) -> {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                        } catch (Exception e) {
+                            toast("Tidak bisa membuka Pengaturan Aksesibilitas", "error");
+                        }
+                    })
+                    .setNegativeButton("Lanjut Saja", (d, w) -> startFloatingAndMinimize())
+                    .setNeutralButton("Batal", null)
+                    .show();
+            return;
+        }
+
+        startFloatingAndMinimize();
+    }
+
+    private void startFloatingAndMinimize() {
+        try {
+            FloatingTikTokService.start(this);
+            toast("Mode ikon mengambang aktif. 1x: unduh · 2x: tutup", "success");
+            moveTaskToBack(true);
+        } catch (Exception e) {
+            toast("Gagal memulai ikon mengambang: " + e.getMessage(), "error");
+        }
+    }
+
     // Navigation & Sidebar
     private void setSidebarOpen(boolean open) {
         if (sidebarOpen == open) return;
@@ -1180,6 +1387,7 @@ public class MainActivity extends Activity {
         int w = sidebar.getWidth() > 0 ? sidebar.getWidth() : dp(290);
         menuToggleIcon.setIconName(open ? "close" : "menu");
         ambientBg.setPaused(open);
+        updateTikTokFloatVisibility();
 
         if (open) {
             scrim.setVisibility(View.VISIBLE);
@@ -1243,6 +1451,7 @@ public class MainActivity extends Activity {
         downloaderView.setVisibility(View.GONE);
         ampremView.setVisibility(View.GONE);
         historyView.setVisibility(View.GONE);
+        if (storageView != null) storageView.setVisibility(View.GONE);
 
         if ("home".equals(activeView)) {
             homeView.setVisibility(View.VISIBLE);
@@ -1264,6 +1473,9 @@ public class MainActivity extends Activity {
         } else if ("history".equals(activeView)) {
             historyView.setVisibility(View.VISIBLE);
             renderHistory();
+        } else if ("storage".equals(activeView)) {
+            storageView.setVisibility(View.VISIBLE);
+            renderStorageManager();
         } else {
             ToolCatalog.Tool tool = ToolCatalog.get(activeView);
             downloaderView.setVisibility(View.VISIBLE);
@@ -1277,6 +1489,7 @@ public class MainActivity extends Activity {
             emptyStateArea.setVisibility(View.VISIBLE);
             updateInputHints();
         }
+        updateTikTokFloatVisibility();
         mainScroll.scrollTo(0, 0);
     }
 
@@ -2300,44 +2513,279 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Native Downloads / Clipboard / External Links
+    // Native Downloads / Storage Manager / Clipboard / External Links
     private void startNativeDownload(String rawUrl, String fallbackFilename, String mimeType) {
-        ProxyTarget pt = ProxyTarget.resolve(rawUrl, fallbackFilename);
-        if (!ProxyTarget.isAllowedHttpUrl(pt.url)) {
-            toast("Tautan unduhan tidak valid.", "error");
+        String platform = activeView;
+        if ("auto".equals(platform) || "storage".equals(platform) || "history".equals(platform)) {
+            platform = "media";
+        }
+        String srcUrl = (mediaInput != null && mediaInput.getText() != null)
+                ? mediaInput.getText().toString().trim() : "";
+        StorageManagerHelper.EnqueueResult res = StorageManagerHelper.enqueueDownload(
+                this, rawUrl, fallbackFilename, mimeType, platform, fallbackFilename, srcUrl
+        );
+        if (res.ok) {
+            toast("Mengunduh ke Downloads: " + res.fileName, "success");
+        } else {
+            toast("Gagal mengunduh: " + (res.error != null ? res.error : "Tautan tidak valid."), "error");
+        }
+    }
+
+    private void renderStorageManager() {
+        if (storageList == null) return;
+        storageList.removeAllViews();
+
+        JSONArray all = StorageManagerHelper.refreshItems(this);
+        long totalBytes = 0L;
+        int filteredCount = 0;
+
+        List<JSONObject> filtered = new ArrayList<>();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject it = all.optJSONObject(i);
+            if (it == null) continue;
+            totalBytes += Math.max(0L, it.optLong("sizeBytes", 0L));
+            String mt = it.optString("mediaType", "file");
+            if ("all".equals(storageFilter) || storageFilter.equals(mt)) {
+                filtered.add(it);
+                filteredCount++;
+            }
+        }
+
+        if (storageSummaryText != null) {
+            if (all.length() == 0) {
+                storageSummaryText.setText("Belum ada media yang diunduh lewat Shadow Tools.");
+            } else {
+                storageSummaryText.setText(all.length() + " item tersimpan · Total "
+                        + StorageManagerHelper.formatSize(totalBytes)
+                        + (!"all".equals(storageFilter) ? " (" + filteredCount + " ditampilkan)" : ""));
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            LinearLayout empty = makeSubCard();
+            TextView tv = new TextView(this);
+            tv.setText(all.length() == 0
+                    ? "Belum ada file di Storage Manager. Semua video dan foto yang diunduh lewat Shadow Tools (termasuk ikon mengambang TikTok) otomatis muncul di sini."
+                    : "Tidak ada media untuk filter ini.");
+            tv.setTextColor(ShadowTheme.MUTED);
+            tv.setTextSize(13f);
+            tv.setGravity(Gravity.CENTER);
+            empty.addView(tv);
+            storageList.addView(empty, matchWrap());
             return;
         }
-        try {
-            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(pt.url));
-            req.addRequestHeader("User-Agent", ShadowApi.DESKTOP_UA);
-            if (pt.referer != null && !pt.referer.isEmpty()) {
-                req.addRequestHeader("Referer", pt.referer);
-            }
-            String fileName = (pt.filename == null || pt.filename.isEmpty())
-                    ? URLUtil.guessFileName(pt.url, null, mimeType)
-                    : pt.filename;
-            fileName = fileName.replaceAll("[\\\\/:*?\"<>|]", "_");
 
-            if (mimeType == null || mimeType.isEmpty()) {
-                String ext = MimeTypeMap.getFileExtensionFromUrl(fileName.toLowerCase(Locale.US));
-                mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
-            }
-            if (mimeType != null && !mimeType.isEmpty() && !"application/octet-stream".equals(mimeType)) {
-                req.setMimeType(mimeType);
-            }
-            req.setTitle(fileName);
-            req.setDescription("Mengunduh via Shadow Tools...");
-            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+        SimpleDateFormat sdf = new SimpleDateFormat("dd MMM HH:mm", Locale.getDefault());
+        for (JSONObject it : filtered) {
+            final String itemId = it.optString("id");
+            final String fileName = it.optString("fileName", "media");
+            final String title = it.optString("title", fileName);
+            final String platform = it.optString("platform", "media");
+            final String mediaType = it.optString("mediaType", "file");
+            final String status = it.optString("status", "completed");
+            final long sizeBytes = it.optLong("sizeBytes", 0L);
+            final long createdAt = it.optLong("createdAt", 0L);
 
-            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-            if (dm != null) {
-                dm.enqueue(req);
-                toast("Mengunduh ke Downloads: " + fileName, "success");
+            ToolCatalog.Tool tool = ToolCatalog.get(platform);
+
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(12), dp(12), dp(12), dp(12));
+            card.setBackground(ShadowTheme.roundRect(ShadowTheme.PANEL_SUB, ShadowTheme.LINE, dp(1), dp(13)));
+
+            LinearLayout top = new LinearLayout(this);
+            top.setOrientation(LinearLayout.HORIZONTAL);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+
+            // Thumbnail box (or vector icon fallback)
+            FrameLayout thumbBox = new FrameLayout(this);
+            thumbBox.setBackground(ShadowTheme.roundRect(ShadowTheme.LOADER_BG, ShadowTheme.LINE, dp(1), dp(10)));
+            String iconName = "video".equals(mediaType) ? "video"
+                    : "image".equals(mediaType) ? "image"
+                    : "audio".equals(mediaType) ? "music"
+                    : tool.icon;
+            ShadowIconView ico = new ShadowIconView(this, iconName, ShadowTheme.RED2);
+            thumbBox.addView(ico, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+            if ("image".equals(mediaType)) {
+                ImageView iv = new ImageView(this);
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                thumbBox.addView(iv, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                loadLocalThumbInto(iv, ico, it);
             }
-        } catch (Exception e) {
-            toast("Gagal mengunduh: " + e.getMessage(), "error");
+            LinearLayout.LayoutParams tbLp = new LinearLayout.LayoutParams(dp(50), dp(50));
+            tbLp.setMarginEnd(dp(12));
+            top.addView(thumbBox, tbLp);
+
+            LinearLayout meta = new LinearLayout(this);
+            meta.setOrientation(LinearLayout.VERTICAL);
+
+            TextView tvTitle = new TextView(this);
+            tvTitle.setText(title);
+            tvTitle.setTextColor(ShadowTheme.TEXT);
+            tvTitle.setTextSize(13.5f);
+            tvTitle.setTypeface(ShadowTheme.SANS_BOLD);
+            tvTitle.setMaxLines(1);
+            tvTitle.setEllipsize(TextUtils.TruncateAt.END);
+            meta.addView(tvTitle);
+
+            String statusLabel = "downloading".equals(status) ? "Mengunduh..."
+                    : "failed".equals(status) ? "Gagal"
+                    : "missing".equals(status) ? "File hilang"
+                    : "Selesai";
+            String typeLabel = "video".equals(mediaType) ? "Video"
+                    : "image".equals(mediaType) ? "Foto"
+                    : "audio".equals(mediaType) ? "Audio"
+                    : "File";
+            TextView tvSub = new TextView(this);
+            tvSub.setText(tool.shortName + " · " + typeLabel + " · " + StorageManagerHelper.formatSize(sizeBytes));
+            tvSub.setTextColor(ShadowTheme.MUTED);
+            tvSub.setTextSize(11.5f);
+            tvSub.setMaxLines(1);
+            tvSub.setEllipsize(TextUtils.TruncateAt.END);
+            meta.addView(tvSub);
+
+            TextView tvStatus = new TextView(this);
+            tvStatus.setText(statusLabel + " · " + sdf.format(new Date(createdAt)));
+            int statusColor = "failed".equals(status) || "missing".equals(status) ? ShadowTheme.RED2
+                    : "downloading".equals(status) ? ShadowTheme.GOLD
+                    : ShadowTheme.GREEN;
+            tvStatus.setTextColor(statusColor);
+            tvStatus.setTextSize(11f);
+            meta.addView(tvStatus);
+
+            top.addView(meta, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            card.addView(top, matchWrap());
+
+            // Action row: Buka / Hapus
+            LinearLayout btnRow = new LinearLayout(this);
+            btnRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams brLp = matchWrap();
+            brLp.topMargin = dp(10);
+
+            Button openBtn = makeSecondaryButton("Buka", v -> openStorageItem(it));
+            btnRow.addView(openBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            Button delBtn = new Button(this);
+            delBtn.setText("Hapus");
+            delBtn.setAllCaps(false);
+            delBtn.setTextColor(ShadowTheme.RED2);
+            delBtn.setTextSize(12.5f);
+            delBtn.setTypeface(ShadowTheme.SANS_BOLD);
+            delBtn.setMinimumHeight(dp(40));
+            delBtn.setBackground(ShadowTheme.rippleSurface(
+                    ShadowTheme.ERR_SOFT, ShadowTheme.ERR_BORDER, dp(1), dp(10), 0x33FF6277));
+            delBtn.setOnClickListener(v -> showDeleteStorageDialog(it));
+            ShadowTheme.applyFx(delBtn, fxOverlay, ShadowTheme.RED2, 10f, null, null);
+            LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            dLp.setMarginStart(dp(8));
+            btnRow.addView(delBtn, dLp);
+
+            card.addView(btnRow, brLp);
+
+            LinearLayout.LayoutParams cLp = matchWrap();
+            cLp.bottomMargin = dp(10);
+            storageList.addView(card, cLp);
         }
+    }
+
+    private void loadLocalThumbInto(ImageView iv, View fallbackIcon, JSONObject item) {
+        final Uri uri = StorageManagerHelper.resolveOpenUri(this, item);
+        if (uri == null) return;
+        imageExecutor.execute(() -> {
+            try {
+                BitmapFactory.Options opts = new BitmapFactory.Options();
+                opts.inSampleSize = 4;
+                Bitmap bmp;
+                try (InputStream is = getContentResolver().openInputStream(uri)) {
+                    bmp = BitmapFactory.decodeStream(is, null, opts);
+                }
+                if (bmp != null) {
+                    mainHandler.post(() -> {
+                        iv.setImageBitmap(bmp);
+                        fallbackIcon.setVisibility(View.GONE);
+                    });
+                }
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void openStorageItem(JSONObject item) {
+        Uri uri = StorageManagerHelper.resolveOpenUri(this, item);
+        if (uri == null) {
+            toast("File tidak ditemukan di penyimpanan perangkat.", "error");
+            return;
+        }
+        String mime = item.optString("mimeType", "");
+        if (mime.isEmpty()) {
+            String mt = item.optString("mediaType", "file");
+            mime = "video".equals(mt) ? "video/*"
+                    : "image".equals(mt) ? "image/*"
+                    : "audio".equals(mt) ? "audio/*"
+                    : "*/*";
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, mime);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(intent, "Buka dengan"));
+        } catch (Exception e) {
+            toast("Tidak ada aplikasi untuk membuka file ini.", "error");
+        }
+    }
+
+    private void showDeleteStorageDialog(JSONObject item) {
+        final String itemId = item.optString("id");
+        final String title = item.optString("title", item.optString("fileName", "media"));
+        final String[] options = {
+                "Hapus termasuk media",
+                "Hapus history saja"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Hapus \"" + title + "\"?")
+                .setItems(options, (dialog, which) -> {
+                    boolean deleteMedia = (which == 0);
+                    StorageManagerHelper.DeleteResult res =
+                            StorageManagerHelper.deleteItem(this, itemId, deleteMedia);
+                    renderStorageManager();
+                    if (deleteMedia) {
+                        toast(res.mediaDeleted
+                                ? "Media dan history berhasil dihapus"
+                                : "History dihapus (file media sudah tidak ada atau tidak dapat diakses)",
+                                res.mediaDeleted ? "success" : "info");
+                    } else {
+                        toast("History dihapus, file media tetap tersimpan", "success");
+                    }
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    private void showDeleteAllStorageDialog() {
+        JSONArray items = StorageManagerHelper.loadItems(this);
+        if (items.length() == 0) {
+            toast("Storage Manager sudah kosong", "info");
+            return;
+        }
+        final String[] options = {
+                "Hapus termasuk media",
+                "Hapus history saja"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Hapus semua (" + items.length() + " item)?")
+                .setItems(options, (dialog, which) -> {
+                    boolean deleteMedia = (which == 0);
+                    int deletedCount = StorageManagerHelper.deleteAll(this, deleteMedia);
+                    renderStorageManager();
+                    if (deleteMedia) {
+                        toast("Semua history dihapus (" + deletedCount + " file media dihapus)", "success");
+                    } else {
+                        toast("Semua history dibersihkan, file media tetap tersimpan", "success");
+                    }
+                })
+                .setNegativeButton("Batal", null)
+                .show();
     }
 
     private void openExternalUrl(String url) {
@@ -2789,6 +3237,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        FloatingTikTokService.stopIfRunning(this);
+        if ("storage".equals(activeView) && storageList != null) {
+            renderStorageManager();
+        }
+        updateTikTokFloatVisibility();
         if (ambientBg != null && !sidebarOpen) ambientBg.setPaused(false);
     }
 

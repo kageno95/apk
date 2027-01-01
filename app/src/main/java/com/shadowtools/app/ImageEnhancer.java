@@ -127,6 +127,11 @@ public final class ImageEnhancer {
             try (OutputStream os = ctx.getContentResolver().openOutputStream(outUri)) {
                 os.write(r.encoded);
             }
+            StorageManagerHelper.recordSavedMedia(
+                    ctx, name, "Enchanted HD · " + name, "enchanted", mime,
+                    Environment.DIRECTORY_PICTURES + "/ShadowTools/" + name,
+                    outUri.toString(), r.encoded != null ? r.encoded.length : 0L
+            );
             return "Pictures/ShadowTools/" + name;
         } else {
             File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "ShadowTools");
@@ -135,6 +140,10 @@ public final class ImageEnhancer {
             try (FileOutputStream fos = new FileOutputStream(f)) {
                 fos.write(r.encoded);
             }
+            StorageManagerHelper.recordSavedMedia(
+                    ctx, name, "Enchanted HD · " + name, "enchanted", mime,
+                    f.getAbsolutePath(), "", r.encoded != null ? r.encoded.length : f.length()
+            );
             return f.getAbsolutePath();
         }
     }

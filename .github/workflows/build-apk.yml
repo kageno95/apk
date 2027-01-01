@@ -11,7 +11,34 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      APP_NAME: ShadowTools
+      EXPECTED_APPLICATION_ID: com.shadowtools.app
+      VERSION_NAME: "1.1.1"
+      VERSION_CODE: ${{ github.run_number }}
+      KEYSTORE_FILE: ${{ runner.temp }}/release.jks
     steps:
+      - name: Validate required signing secrets
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          [ -z "${KEYSTORE_BASE64:-}" ] && MISSING+=("KEYSTORE_BASE64")
+          [ -z "${KEYSTORE_PASSWORD:-}" ] && MISSING+=("KEYSTORE_PASSWORD")
+          [ -z "${KEY_ALIAS:-}" ] && MISSING+=("KEY_ALIAS")
+          [ -z "${KEY_PASSWORD:-}" ] && MISSING+=("KEY_PASSWORD")
+
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "::error::Missing required GitHub Secret(s): ${MISSING[*]}. Release builds require all four secrets and will NOT fall back to debug signing."
+            exit 1
+          fi
+          echo "All required release signing secrets are present."
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -26,24 +53,126 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build installable APK
-        run: gradle --no-daemon assembleDebug
+      - name: Decode temporary release keystore
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$(dirname "$KEYSTORE_FILE")"
+          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_FILE"; then
+            echo "::error::Failed to decode KEYSTORE_BASE64 into temporary keystore file."
+            exit 1
+          fi
+          chmod 600 "$KEYSTORE_FILE"
+          if [ ! -s "$KEYSTORE_FILE" ]; then
+            echo "::error::Decoded keystore file is empty."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$KEYSTORE_FILE" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" > /dev/null 2>&1; then
+            echo "::error::Decoded keystore could not be opened with KEYSTORE_PASSWORD or alias '${KEY_ALIAS}' was not found."
+            exit 1
+          fi
+          echo "Temporary release keystore decoded and verified."
 
-      - name: Upload APK artifact
+      - name: Build signed Release APK
+        shell: bash
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          gradle --no-daemon assembleRelease \
+            -PversionCode="${VERSION_CODE}" \
+            -PversionName="${VERSION_NAME}"
+
+      - name: Delete temporary release keystore
+        if: always()
+        shell: bash
+        run: |
+          if [ -n "${KEYSTORE_FILE:-}" ]; then
+            rm -f "${KEYSTORE_FILE}"
+          fi
+          echo "Temporary keystore cleanup completed."
+
+      - name: Verify signed Release APK and prepare artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          RELEASE_DIR="app/build/outputs/apk/release"
+          UNSIGNED_APK="${RELEASE_DIR}/app-release-unsigned.apk"
+          SIGNED_APK="${RELEASE_DIR}/app-release.apk"
+
+          if [ -f "$UNSIGNED_APK" ] || [ ! -f "$SIGNED_APK" ]; then
+            echo "::error::Expected signed Release APK at ${SIGNED_APK}, not an unsigned APK."
+            ls -la "$RELEASE_DIR" || true
+            exit 1
+          fi
+
+          OUTPUT_NAME="${APP_NAME}-v${VERSION_NAME}-vc${VERSION_CODE}-release.apk"
+          OUTPUT_APK="dist/${OUTPUT_NAME}"
+          mkdir -p dist
+          cp "$SIGNED_APK" "$OUTPUT_APK"
+
+          BUILD_TOOLS_DIR="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          if [ -z "$BUILD_TOOLS_DIR" ]; then
+            echo "::error::Android build-tools directory not found under ${ANDROID_HOME}/build-tools."
+            exit 1
+          fi
+
+          BADGING="$("${BUILD_TOOLS_DIR}/aapt" dump badging "$OUTPUT_APK")"
+          PKG_LINE="$(echo "$BADGING" | grep '^package: ')"
+          echo "$PKG_LINE"
+          echo "$PKG_LINE" | grep -Fq "name='${EXPECTED_APPLICATION_ID}'" || {
+            echo "::error::Unexpected package name in APK. Expected '${EXPECTED_APPLICATION_ID}'."
+            exit 1
+          }
+          echo "$PKG_LINE" | grep -Fq "versionCode='${VERSION_CODE}'" || {
+            echo "::error::Unexpected versionCode in APK. Expected '${VERSION_CODE}'."
+            exit 1
+          }
+          echo "$PKG_LINE" | grep -Fq "versionName='${VERSION_NAME}'" || {
+            echo "::error::Unexpected versionName in APK. Expected '${VERSION_NAME}'."
+            exit 1
+          }
+          if echo "$BADGING" | grep -q "application-debuggable"; then
+            echo "::error::Release APK must not be debuggable."
+            exit 1
+          fi
+
+          VERIFY_OUT="$("${BUILD_TOOLS_DIR}/apksigner" verify --verbose --print-certs "$OUTPUT_APK")"
+          echo "$VERIFY_OUT"
+          if echo "$VERIFY_OUT" | grep -qi "CN=Android Debug"; then
+            echo "::error::Release APK is signed with the Android Debug certificate! Aborting."
+            exit 1
+          fi
+
+          echo "OUTPUT_NAME=${OUTPUT_NAME}" >> "$GITHUB_ENV"
+          echo "OUTPUT_APK=${OUTPUT_APK}" >> "$GITHUB_ENV"
+          echo "Verified signed Release APK: ${OUTPUT_APK}"
+
+      - name: Upload signed Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: shadow-tools-apk-${{ github.run_number }}
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ShadowTools-v${{ env.VERSION_NAME }}-vc${{ env.VERSION_CODE }}-release
+          path: ${{ env.OUTPUT_APK }}
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish APK release
+      - name: Publish signed Release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.1-build.${{ github.run_number }}
-          name: Shadow Tools APK build #${{ github.run_number }}
-          body: "Installable debug-signed APK built by GitHub Actions. This build is suitable for testing; configure a persistent release keystore for stable update signatures."
-          files: app/build/outputs/apk/debug/app-debug.apk
+          tag_name: v${{ env.VERSION_NAME }}-build.${{ env.VERSION_CODE }}
+          name: Shadow Tools v${{ env.VERSION_NAME }} (build #${{ env.VERSION_CODE }})
+          body: |
+            Signed Release APK for `${{ env.EXPECTED_APPLICATION_ID }}` built by GitHub Actions.
+            - Version Name: `${{ env.VERSION_NAME }}`
+            - Version Code: `${{ env.VERSION_CODE }}`
+            - File: `${{ env.OUTPUT_NAME }}`
+          files: ${{ env.OUTPUT_APK }}
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

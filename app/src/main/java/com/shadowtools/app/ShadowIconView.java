@@ -269,6 +269,44 @@ public class ShadowIconView extends View {
                 path.lineTo(21, 16.5f);
                 canvas.drawPath(path, paint);
                 break;
+            case "float":
+                rect.set(3, 4, 21, 20);
+                canvas.drawRoundRect(rect, 3, 3, paint);
+                rect.set(11.5f, 11.5f, 18.5f, 17.5f);
+                canvas.drawRoundRect(rect, 1.5f, 1.5f, paint);
+                path.moveTo(6.5f, 7.5f);
+                path.lineTo(10.5f, 11.5f);
+                path.moveTo(10.5f, 8);
+                path.lineTo(10.5f, 11.5f);
+                path.lineTo(7, 11.5f);
+                canvas.drawPath(path, paint);
+                break;
+            case "storage":
+                rect.set(3, 4, 21, 10);
+                canvas.drawRoundRect(rect, 2, 2, paint);
+                rect.set(3, 14, 21, 20);
+                canvas.drawRoundRect(rect, 2, 2, paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(7, 7, 1.0f, paint);
+                canvas.drawCircle(7, 17, 1.0f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawLine(11, 7, 17.5f, 7, paint);
+                canvas.drawLine(11, 17, 17.5f, 17, paint);
+                break;
+            case "trash":
+                canvas.drawLine(4, 7, 20, 7, paint);
+                path.moveTo(9, 7);
+                path.lineTo(9, 4.5f);
+                path.lineTo(15, 4.5f);
+                path.lineTo(15, 7);
+                path.moveTo(6.5f, 7);
+                path.lineTo(7.5f, 20);
+                path.lineTo(16.5f, 20);
+                path.lineTo(17.5f, 7);
+                canvas.drawPath(path, paint);
+                canvas.drawLine(10, 11, 10, 16.5f, paint);
+                canvas.drawLine(14, 11, 14, 16.5f, paint);
+                break;
             case "sparkles":
             default:
                 path.moveTo(12, 3);

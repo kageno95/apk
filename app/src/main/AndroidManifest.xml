@@ -14,6 +14,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- WRITE_EXTERNAL_STORAGE tidak dibutuhkan lagi sejak Android 10 (scoped storage)
          untuk DownloadManager ke Downloads publik; dibatasi maxSdkVersion 28 seperti semula. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
@@ -40,5 +44,28 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name="com.shadowtools.app.FloatingTikTokService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Floating TikTok quick downloader overlay" />
+        </service>
+
+        <service
+            android:name="com.shadowtools.app.TikTokAccessibilityService"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/tiktok_accessibility_service" />
+        </service>
     </application>
 </manifest>

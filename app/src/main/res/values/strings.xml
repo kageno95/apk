@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Shadow Tools</string>
+    <string name="accessibility_service_desc">Digunakan oleh ikon mengambang Shadow Tools untuk mendeteksi video TikTok yang sedang ditonton dan mengambil tautannya secara otomatis.</string>
 </resources>
