@@ -260,11 +260,29 @@ public class AnimePlayerActivity extends Activity {
 
         normalShell = col();
 
-        // Top Bar
+        // Top Bar with safe-area top inset so it never collides with status bar / notch
         topBar = row();
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(12), dp(10), dp(12), dp(10));
-        topBar.setBackgroundColor(Color.BLACK);
+        topBar.setPadding(dp(12), dp(14), dp(12), dp(10));
+        topBar.setBackgroundColor(AnimeTheme.BG);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int topInset;
+            int bottomInset;
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                topInset = insets.getInsets(android.view.WindowInsets.Type.statusBars() | android.view.WindowInsets.Type.displayCutout()).top;
+                bottomInset = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
+            } else {
+                topInset = insets.getSystemWindowInsetTop();
+                bottomInset = insets.getSystemWindowInsetBottom();
+            }
+            if (topBar != null && !isLandscape) {
+                topBar.setPadding(dp(12), Math.max(dp(14), topInset + dp(10)), dp(12), dp(10));
+            }
+            if (bodyScroll != null) {
+                bodyScroll.setPadding(0, 0, 0, Math.max(0, bottomInset));
+            }
+            return insets;
+        });
 
         FrameLayout backBtn = iconCircle("arrow_left", Color.WHITE, AnimeTheme.SURFACE_2, AnimeTheme.STROKE, 36);
         backBtn.setOnClickListener(v -> closePlayer());
@@ -303,6 +321,9 @@ public class AnimePlayerActivity extends Activity {
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.BLACK);
+        if (!BuildConfig.DEBUG) {
+            WebView.setWebContentsDebuggingEnabled(false);
+        }
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
@@ -311,7 +332,11 @@ public class AnimePlayerActivity extends Activity {
         ws.setUseWideViewPort(true);
         ws.setSupportMultipleWindows(false);
         ws.setJavaScriptCanOpenWindowsAutomatically(false);
-        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        ws.setAllowFileAccess(false);
+        ws.setAllowContentAccess(false);
+        ws.setGeolocationEnabled(false);
+        ws.setSaveFormData(false);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         ws.setUserAgentString("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36");
 
         webView.setWebViewClient(new WebViewClient() {

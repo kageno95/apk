@@ -566,6 +566,111 @@ public class ShadowIconView extends View {
                 canvas.drawCircle(12, 14.5f, 1.8f, paint);
                 paint.setStyle(Paint.Style.STROKE);
                 break;
+            case "home_fill":
+                paint.setStyle(Paint.Style.FILL);
+                path.moveTo(12, 3);
+                path.lineTo(21, 10.5f);
+                path.lineTo(18.5f, 10.5f);
+                path.lineTo(18.5f, 20);
+                path.lineTo(14.2f, 20);
+                path.lineTo(14.2f, 14.5f);
+                path.lineTo(9.8f, 14.5f);
+                path.lineTo(9.8f, 20);
+                path.lineTo(5.5f, 20);
+                path.lineTo(5.5f, 10.5f);
+                path.lineTo(3, 10.5f);
+                path.close();
+                canvas.drawPath(path, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                break;
+            case "calendar_fill":
+                paint.setStyle(Paint.Style.FILL);
+                rect.set(3.5f, 5.5f, 20.5f, 20.5f);
+                canvas.drawRoundRect(rect, 2.5f, 2.5f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawLine(8, 3.2f, 8, 7, paint);
+                canvas.drawLine(16, 3.2f, 16, 7, paint);
+                paint.setColor(0xFF0E1016);
+                canvas.drawLine(3.5f, 10, 20.5f, 10, paint);
+                paint.setColor(iconColor);
+                break;
+            case "clock_fill":
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(12, 12, 9.2f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setColor(0xFF0E1016);
+                path.moveTo(12, 7);
+                path.lineTo(12, 12);
+                path.lineTo(15.5f, 14);
+                canvas.drawPath(path, paint);
+                paint.setColor(iconColor);
+                break;
+            case "collection":
+                rect.set(6, 3.5f, 20.5f, 16.5f);
+                canvas.drawRoundRect(rect, 2.5f, 2.5f, paint);
+                path.moveTo(11.5f, 7.5f);
+                path.lineTo(16.2f, 10);
+                path.lineTo(11.5f, 12.5f);
+                path.close();
+                canvas.drawPath(path, paint);
+                path.reset();
+                path.moveTo(3.5f, 8.5f);
+                path.lineTo(3.5f, 18.5f);
+                path.quadTo(3.5f, 20.5f, 5.5f, 20.5f);
+                path.lineTo(16, 20.5f);
+                canvas.drawPath(path, paint);
+                break;
+            case "collection_fill":
+                paint.setStyle(Paint.Style.FILL);
+                rect.set(6, 3.5f, 20.5f, 16.5f);
+                canvas.drawRoundRect(rect, 2.5f, 2.5f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                path.moveTo(3.5f, 8.5f);
+                path.lineTo(3.5f, 18.5f);
+                path.quadTo(3.5f, 20.5f, 5.5f, 20.5f);
+                path.lineTo(16, 20.5f);
+                canvas.drawPath(path, paint);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xFF0E1016);
+                path.reset();
+                path.moveTo(11.5f, 7.2f);
+                path.lineTo(16.4f, 10);
+                path.lineTo(11.5f, 12.8f);
+                path.close();
+                canvas.drawPath(path, paint);
+                paint.setColor(iconColor);
+                paint.setStyle(Paint.Style.STROKE);
+                break;
+            case "settings_fill":
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(12, 12, 7.4f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawLine(12, 2.5f, 12, 5.0f, paint);
+                canvas.drawLine(12, 19.0f, 12, 21.5f, paint);
+                canvas.drawLine(2.5f, 12, 5.0f, 12, paint);
+                canvas.drawLine(19.0f, 12, 21.5f, 12, paint);
+                canvas.drawLine(5.2f, 5.2f, 7.1f, 7.1f, paint);
+                canvas.drawLine(16.9f, 16.9f, 18.8f, 18.8f, paint);
+                canvas.drawLine(18.8f, 5.2f, 16.9f, 7.1f, paint);
+                canvas.drawLine(7.1f, 16.9f, 5.2f, 18.8f, paint);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xFF0E1016);
+                canvas.drawCircle(12, 12, 3.0f, paint);
+                paint.setColor(iconColor);
+                paint.setStyle(Paint.Style.STROKE);
+                break;
+            case "eye":
+                path.moveTo(2.5f, 12);
+                path.quadTo(12, 4.5f, 21.5f, 12);
+                path.quadTo(12, 19.5f, 2.5f, 12);
+                path.close();
+                canvas.drawPath(path, paint);
+                canvas.drawCircle(12, 12, 2.8f, paint);
+                break;
+            case "plus":
+                canvas.drawLine(12, 5, 12, 19, paint);
+                canvas.drawLine(5, 12, 19, 12, paint);
+                break;
             case "sparkles":
             default:
                 path.moveTo(12, 3);
