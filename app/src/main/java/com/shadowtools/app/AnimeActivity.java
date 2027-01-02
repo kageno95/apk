@@ -232,8 +232,19 @@ public class AnimeActivity extends Activity {
             renderSubscribedBody();
         } else if (TAB_SETTINGS.equals(activeTab)) {
             refreshSettingsValues();
-        } else if (TAB_HOME.equals(activeTab) && homeData != null) {
-            renderHomeBody(homeData);
+        } else if (TAB_SCHEDULE.equals(activeTab)) {
+            renderScheduleStrip();
+            if (scheduleDays == null || AnimeApi.isScheduleStale()) {
+                loadSchedule(true);
+            } else {
+                renderScheduleList();
+            }
+        } else if (TAB_HOME.equals(activeTab)) {
+            if (homeData == null || AnimeApi.isHomeStale()) {
+                loadHome(true);
+            } else {
+                renderHomeBody(homeData);
+            }
         }
     }
 
@@ -489,10 +500,11 @@ public class AnimeActivity extends Activity {
         syncBottomNavVisibility();
 
         if (TAB_HOME.equals(tabId)) {
-            if (homeData == null) loadHome(false);
+            if (homeData == null || AnimeApi.isHomeStale()) loadHome(homeData != null);
             else if (activeBannerController != null && !isAnyOverlayOpen()) activeBannerController.resume();
         } else if (TAB_SCHEDULE.equals(tabId)) {
-            if (scheduleDays == null) loadSchedule();
+            renderScheduleStrip();
+            if (scheduleDays == null || AnimeApi.isScheduleStale()) loadSchedule(scheduleDays != null);
             else renderScheduleList();
         } else if (TAB_HISTORY.equals(tabId)) {
             renderHistoryBody();
@@ -558,6 +570,14 @@ public class AnimeActivity extends Activity {
         AnimeTheme.applyPressScale(searchPill);
         searchRow.addView(searchPill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        FrameLayout refreshBtn = iconCircle("refresh", AnimeTheme.TEXT_SEC, AnimeTheme.SURFACE_2, AnimeTheme.BORDER, 38);
+        refreshBtn.setContentDescription("Segarkan");
+        refreshBtn.setOnClickListener(v -> {
+            toast("Memperbarui update anime terbaru...");
+            loadHome(true);
+        });
+        searchRow.addView(refreshBtn, margins(new LinearLayout.LayoutParams(dp(38), dp(38)), 10, 0, 0, 0));
+
         header.addView(searchRow, match());
         shell.addView(header, match());
         shell.addView(hairlineDivider(AnimeTheme.BORDER_SOFT), match());
@@ -615,9 +635,12 @@ public class AnimeActivity extends Activity {
             int count = Math.min(5, validOngoing.size());
             View bannerView = buildAutoSlideBanner(validOngoing.subList(0, count));
             LinearLayout.LayoutParams bLp = match();
-            bLp.setMargins(dp(16), dp(12), dp(16), dp(20));
+            bLp.setMargins(dp(16), dp(12), dp(16), dp(14));
             homeBody.addView(bannerView, bLp);
         }
+
+        // Quick-access category pills (restores 1-tap Jelajah actions moved out of bottom nav)
+        homeBody.addView(buildQuickAccessStrip(), margins(match(), 0, 0, 0, 18));
 
         // F1. Terakhir Ditonton (4:3, width 112dp, red bottom progress bar, direct Eps text)
         List<AnimeStore.HistoryEntry> hist = store.getHistory();
@@ -630,7 +653,8 @@ public class AnimeActivity extends Activity {
         // F2. New Update Anime (3-col grid, 3:4 portrait, Show More / Show Less)
         if (!validOngoing.isEmpty()) {
             homeBody.addView(sectionHeader("New Update Anime", "Lihat Jadwal", v -> switchTab(TAB_SCHEDULE, true)),
-                    margins(match(), 16, 0, 16, 10));
+                    margins(match(), 16, 0, 16, 4));
+            homeBody.addView(buildRealtimeStatusRow(), margins(match(), 16, 0, 16, 10));
             int limit = homeExpandedLatest ? validOngoing.size() : Math.min(validOngoing.size(), 9);
             LinearLayout gridWrap = col();
             gridWrap.setPadding(dp(16), 0, dp(16), 0);
@@ -679,6 +703,68 @@ public class AnimeActivity extends Activity {
         if (activeBannerController != null && TAB_HOME.equals(activeTab) && !isAnyOverlayOpen()) {
             activeBannerController.resume();
         }
+    }
+
+    private View buildQuickAccessStrip() {
+        HorizontalScrollView hsv = new HorizontalScrollView(this);
+        hsv.setHorizontalScrollBarEnabled(false);
+        hsv.setClipToPadding(false);
+        LinearLayout strip = row();
+        strip.setPadding(dp(16), 0, dp(16), 0);
+
+        strip.addView(quickAccessPill("Ongoing", "play_fill", AnimeTheme.ACCENT_LIGHT,
+                v -> openCatalogOverlay(CAT_ONGOING, "", "", false)), margins(wrap(), 0, 0, 8, 0));
+        strip.addView(quickAccessPill("Tamat", "check", AnimeTheme.GREEN,
+                v -> openCatalogOverlay(CAT_COMPLETED, "", "", false)), margins(wrap(), 0, 0, 8, 0));
+        strip.addView(quickAccessPill("Jadwal", "calendar", AnimeTheme.GOLD,
+                v -> switchTab(TAB_SCHEDULE, true)), margins(wrap(), 0, 0, 8, 0));
+        strip.addView(quickAccessPill("Genre", "layers", AnimeTheme.ACCENT_CYAN,
+                v -> openCatalogOverlay(CAT_GENRE, "", "", false)), margins(wrap(), 0, 0, 8, 0));
+        strip.addView(quickAccessPill("Subscribed", "collection", Color.WHITE,
+                v -> switchTab(TAB_SUBSCRIBED, true)), wrap());
+
+        hsv.addView(strip);
+        return hsv;
+    }
+
+    private View quickAccessPill(String label, String icon, int tint, View.OnClickListener click) {
+        LinearLayout p = row();
+        p.setGravity(Gravity.CENTER_VERTICAL);
+        p.setPadding(dp(12), dp(8), dp(13), dp(8));
+        p.setBackground(AnimeTheme.ripplePill(AnimeTheme.SURFACE_2, AnimeTheme.BORDER, dp(1), 0x333B82F6));
+        p.addView(new ShadowIconView(this, icon, tint),
+                margins(new LinearLayout.LayoutParams(dp(13), dp(13)), 0, 0, 6, 0));
+        TextView tv = text(label, 12f, Color.WHITE, true);
+        tv.setSingleLine(true);
+        p.addView(tv);
+        p.setOnClickListener(click);
+        AnimeTheme.applyPressScale(p);
+        return p;
+    }
+
+    private View buildRealtimeStatusRow() {
+        LinearLayout r = row();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+
+        View dot = new View(this);
+        dot.setBackground(AnimeTheme.pill(AnimeTheme.GREEN, 0, 0));
+        r.addView(dot, margins(new LinearLayout.LayoutParams(dp(6), dp(6)), 0, 0, 6, 0));
+
+        long syncMs = AnimeApi.getLastHomeSyncMs();
+        String clock = syncMs > 0 ? AnimeStore.formatClock(syncMs) : "--:--";
+        String info = "Live • Update " + clock + " • Server: " + AnimeApi.getActiveSourceName();
+        TextView tv = text(info, 11f, AnimeTheme.TEXT_SEC, false);
+        AnimeTheme.applyTabularNums(tv);
+        r.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView rf = text("Segarkan", 11f, AnimeTheme.ACCENT_LIGHT, true);
+        rf.setPadding(dp(6), dp(2), dp(2), dp(2));
+        rf.setOnClickListener(v -> {
+            toast("Memperbarui update anime terbaru...");
+            loadHome(true);
+        });
+        r.addView(rf);
+        return r;
     }
 
     // ===================== E. AUTO-SLIDING TOP ANIME BANNER =====================
@@ -1485,11 +1571,21 @@ public class AnimeActivity extends Activity {
         });
         seg.addView(schFilterAllBtn);
         seg.addView(schFilterFavBtn);
-        header.addView(seg);
+        header.addView(seg, margins(wrap(), 0, 0, 8, 0));
+
+        FrameLayout schRefreshBtn = iconCircle("refresh", AnimeTheme.TEXT_SEC, AnimeTheme.SURFACE_2, AnimeTheme.BORDER, 32);
+        schRefreshBtn.setContentDescription("Segarkan Jadwal");
+        schRefreshBtn.setOnClickListener(v -> {
+            toast("Memperbarui jadwal rilis...");
+            loadSchedule(true);
+        });
+        header.addView(schRefreshBtn, new LinearLayout.LayoutParams(dp(32), dp(32)));
+
         headerWrap.addView(header, margins(match(), 0, 0, 0, 12));
 
-        // 7-day strip inside fixed header
+        // 7-day strip inside fixed header (always visible immediately, even before/during fetch)
         scheduleDayStrip = row();
+        renderScheduleStrip();
         headerWrap.addView(scheduleDayStrip, match());
 
         wrap.addView(headerWrap, match());
@@ -1543,12 +1639,13 @@ public class AnimeActivity extends Activity {
         schFilterFavBtn.setBackground(!all ? AnimeTheme.pill(AnimeTheme.ACCENT, 0, 0) : null);
     }
 
-    private void loadSchedule() {
+    private void loadSchedule(boolean force) {
         scheduleSpinner.setVisibility(View.VISIBLE);
         scheduleList.removeAllViews();
+        renderScheduleStrip();
         exec.execute(() -> {
             try {
-                List<AnimeApi.ScheduleDay> days = AnimeApi.fetchSchedule();
+                List<AnimeApi.ScheduleDay> days = AnimeApi.fetchSchedule(force);
                 main.post(() -> {
                     scheduleSpinner.setVisibility(View.GONE);
                     scheduleDays = days;
@@ -1558,7 +1655,7 @@ public class AnimeActivity extends Activity {
             } catch (Exception e) {
                 main.post(() -> {
                     scheduleSpinner.setVisibility(View.GONE);
-                    scheduleList.addView(errorBox(e.getMessage(), this::loadSchedule));
+                    scheduleList.addView(errorBox(e.getMessage(), () -> loadSchedule(true)));
                 });
             }
         });
@@ -2121,14 +2218,14 @@ public class AnimeActivity extends Activity {
         body.addView(hRow, margins(match(), 0, 0, 0, 10));
 
         body.addView(settingActionRow("refresh", AnimeTheme.TEXT_SEC,
-                "Segarkan Katalog", "Hapus cache dan muat ulang daftar terbaru",
+                "Segarkan Katalog & Jadwal", "Server aktif: " + AnimeApi.getActiveSourceName() + " (auto-fallback)",
                 "Refresh", v -> {
                     AnimeApi.clearCache();
                     scheduleDays = null;
                     homeData = null;
                     ongoingItems.clear();
                     completedItems.clear();
-                    toast("Cache disegarkan");
+                    toast("Cache disegarkan, memuat ulang server...");
                     loadHome(true);
                 }), margins(match(), 0, 0, 0, 22));
 

@@ -20,6 +20,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -35,9 +36,11 @@ import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -81,6 +84,8 @@ public class AnimePlayerActivity extends Activity {
     private boolean isLandscape = false;
     private boolean isPolling = false;
     private boolean pageAlive = true;
+    private boolean defaultUrlAttempted = false;
+    private final Set<String> failedMirrors = new HashSet<>();
 
     private AnimeApi.EpisodeDetail currentDetail;
     private AnimeApi.AnimeDetail animeDetail;
@@ -94,6 +99,7 @@ public class AnimePlayerActivity extends Activity {
     private WebView webView;
     private ProgressBar playerSpinner;
     private TextView playerStatusText;
+    private LinearLayout playerErrorActions;
     private TextView skipHudBadge;
     private LinearLayout landscapeHud;
     private TextView liveTimeBadge;
@@ -327,6 +333,7 @@ public class AnimePlayerActivity extends Activity {
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
+        ws.setDatabaseEnabled(true);
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setLoadWithOverviewMode(true);
         ws.setUseWideViewPort(true);
@@ -336,7 +343,7 @@ public class AnimePlayerActivity extends Activity {
         ws.setAllowContentAccess(false);
         ws.setGeolocationEnabled(false);
         ws.setSaveFormData(false);
-        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         ws.setUserAgentString("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36");
 
         webView.setWebViewClient(new WebViewClient() {
@@ -347,6 +354,10 @@ public class AnimePlayerActivity extends Activity {
                 String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.US);
                 if (!"http".equals(scheme) && !"https".equals(scheme)) {
                     return true;
+                }
+                // Allow server-side HTTP redirects (e.g. desustream -> CDN host)
+                if (request.isRedirect()) {
+                    return false;
                 }
                 String currentHost = currentStreamUrl.isEmpty() ? "" : safeHost(currentStreamUrl);
                 String targetHost = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.US);
@@ -360,8 +371,20 @@ public class AnimePlayerActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 if (playerSpinner != null) playerSpinner.setVisibility(View.GONE);
-                if (playerStatusText != null) playerStatusText.setVisibility(View.GONE);
+                if (playerStatusText != null && playerErrorActions != null
+                        && playerErrorActions.getVisibility() != View.VISIBLE) {
+                    playerStatusText.setVisibility(View.GONE);
+                }
                 applyPlaybackSpeedJs(currentSpeed);
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request != null && request.isForMainFrame() && pageAlive) {
+                    String desc = error != null && error.getDescription() != null
+                            ? error.getDescription().toString() : "Koneksi ke player terputus.";
+                    showPlayerError("Mirror gagal dimuat: " + desc);
+                }
             }
         });
 
@@ -393,10 +416,39 @@ public class AnimePlayerActivity extends Activity {
         playerBox.addView(playerSpinner, new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
 
         playerStatusText = text("Memuat player ShadowNime...", 11.5f, AnimeTheme.TEXT_SEC, false);
+        playerStatusText.setGravity(Gravity.CENTER);
+        playerStatusText.setPadding(dp(18), 0, dp(18), 0);
         FrameLayout.LayoutParams stLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        stLp.topMargin = dp(42);
+        stLp.topMargin = dp(28);
         playerBox.addView(playerStatusText, stLp);
+
+        playerErrorActions = row();
+        playerErrorActions.setGravity(Gravity.CENTER);
+        playerErrorActions.setVisibility(View.GONE);
+
+        TextView retryBtn = text("Coba Lagi", 11f, Color.WHITE, true);
+        retryBtn.setPadding(dp(12), dp(7), dp(12), dp(7));
+        retryBtn.setBackground(AnimeTheme.ripplePill(AnimeTheme.ACCENT, 0, 0, 0x44FFFFFF));
+        retryBtn.setOnClickListener(v -> loadEpisode(episodeId, true));
+        playerErrorActions.addView(retryBtn, margins(wrap(), 0, 0, 6, 0));
+
+        TextView switchBtn = text("Ganti Mirror", 11f, Color.WHITE, true);
+        switchBtn.setPadding(dp(12), dp(7), dp(12), dp(7));
+        switchBtn.setBackground(AnimeTheme.ripplePill(AnimeTheme.SURFACE_2, AnimeTheme.BORDER, dp(1), 0x33FFFFFF));
+        switchBtn.setOnClickListener(v -> openMirrorSheet());
+        playerErrorActions.addView(switchBtn, margins(wrap(), 0, 0, 6, 0));
+
+        TextView browserBtn = text("Browser", 11f, AnimeTheme.ACCENT_LIGHT, true);
+        browserBtn.setPadding(dp(12), dp(7), dp(12), dp(7));
+        browserBtn.setBackground(AnimeTheme.ripplePill(AnimeTheme.ACCENT_SOFT, AnimeTheme.ACCENT_BORDER, dp(1), 0x333B82F6));
+        browserBtn.setOnClickListener(v -> openExternalStream());
+        playerErrorActions.addView(browserBtn, wrap());
+
+        FrameLayout.LayoutParams errLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        errLp.topMargin = dp(78);
+        playerBox.addView(playerErrorActions, errLp);
 
         // Animated Skip HUD Feedback Badge (top center overlay)
         skipHudBadge = text("", 12f, Color.WHITE, true);
@@ -645,17 +697,7 @@ public class AnimePlayerActivity extends Activity {
 
         // External browser fallback
         LinearLayout extPill = actionPill("external", "Browser", AnimeTheme.ACCENT_LIGHT, AnimeTheme.ACCENT_SOFT, AnimeTheme.ACCENT_BORDER);
-        extPill.setOnClickListener(v -> {
-            if (!currentStreamUrl.isEmpty()) {
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(currentStreamUrl)));
-                } catch (Exception e) {
-                    toast("Tidak bisa membuka browser eksternal.");
-                }
-            } else {
-                toast("URL streaming belum siap.");
-            }
-        });
+        extPill.setOnClickListener(v -> openExternalStream());
         r.addView(extPill, wrap());
 
         hsv.addView(r);
@@ -815,22 +857,31 @@ public class AnimePlayerActivity extends Activity {
     }
 
     private void loadEpisode(String epId) {
+        loadEpisode(epId, false);
+    }
+
+    private void loadEpisode(String epId, boolean forceRefresh) {
         if (epId == null || epId.isEmpty()) return;
         episodeId = epId;
         autoNextTriggered = false;
+        defaultUrlAttempted = false;
+        failedMirrors.clear();
+        currentStreamUrl = "";
         showPlayerLoading("Mengambil link streaming Sub Indo...");
         liveTimeBadge.setVisibility(View.GONE);
         renderEpisodeList();
 
         exec.execute(() -> {
             try {
-                AnimeApi.EpisodeDetail ed = AnimeApi.fetchEpisode(epId);
+                AnimeApi.EpisodeDetail ed = AnimeApi.fetchEpisode(epId, forceRefresh);
                 main.post(() -> {
                     if (!pageAlive) return;
                     currentDetail = ed;
                     episodeTitle = ed.title;
                     titleView.setText(ed.title);
-                    String meta = ed.title + (!ed.releaseTime.isEmpty() ? "  •  " + ed.releaseTime : "");
+                    String meta = ed.title
+                            + (!ed.releaseTime.isEmpty() ? "  •  " + ed.releaseTime : "")
+                            + (!ed.sourceName.isEmpty() ? "  •  " + ed.sourceName : "");
                     infoEpMeta.setText(meta);
 
                     String targetAnimeId = (animeId != null && !animeId.isEmpty()) ? animeId : ed.animeId;
@@ -847,9 +898,7 @@ public class AnimePlayerActivity extends Activity {
             } catch (Exception e) {
                 main.post(() -> {
                     if (!pageAlive) return;
-                    playerSpinner.setVisibility(View.GONE);
-                    playerStatusText.setVisibility(View.VISIBLE);
-                    playerStatusText.setText("Gagal memuat: " + e.getMessage());
+                    showPlayerError("Gagal memuat: " + e.getMessage());
                 });
             }
         });
@@ -883,12 +932,17 @@ public class AnimePlayerActivity extends Activity {
             activeServerName = "Default";
             updateActionPillLabels();
             if (!ed.defaultStreamingUrl.isEmpty()) {
+                defaultUrlAttempted = true;
                 playEmbedUrl(ed.defaultStreamingUrl);
             } else if (!ed.qualities.isEmpty() && !ed.qualities.get(0).servers.isEmpty()) {
                 AnimeApi.QualityGroup qg = ed.qualities.get(0);
                 currentQuality = qg.title;
                 activeQualityGroup = qg;
                 resolveAndPlay(qg.servers.get(0));
+            } else if (!ed.fallbackPageUrl.isEmpty()) {
+                showPlayerError("Server mirror API sedang kosong/diblokir. Ketuk Browser untuk membuka halaman episode.");
+            } else {
+                showPlayerError("Server streaming tidak tersedia untuk episode ini.");
             }
             return;
         }
@@ -922,14 +976,30 @@ public class AnimePlayerActivity extends Activity {
             activeServerId = "";
             activeServerName = "Default";
             updateActionPillLabels();
+            defaultUrlAttempted = true;
             playEmbedUrl(ed.defaultStreamingUrl);
+        } else {
+            showPlayerError("Server mirror belum tersedia untuk episode ini.");
         }
     }
 
+    private String mirrorKey(AnimeApi.ServerOption srv) {
+        return (srv.quality == null ? "" : srv.quality) + "|" + (srv.serverId == null ? "" : srv.serverId) + "|" + srv.title + "|" + srv.directUrl;
+    }
+
     private void resolveAndPlay(AnimeApi.ServerOption srv) {
+        if (srv == null) return;
         activeServerId = srv.serverId;
         activeServerName = srv.title;
+        currentQuality = srv.quality == null || srv.quality.isEmpty() ? currentQuality : srv.quality;
         updateActionPillLabels();
+
+        if (srv.directUrl != null && !srv.directUrl.isEmpty()) {
+            playEmbedUrl(srv.directUrl);
+            return;
+        }
+
+        final String key = mirrorKey(srv);
         showPlayerLoading("Menghubungkan ke " + srv.title + " (" + srv.quality + ")...");
         exec.execute(() -> {
             try {
@@ -940,25 +1010,92 @@ public class AnimePlayerActivity extends Activity {
             } catch (Exception e) {
                 main.post(() -> {
                     if (!pageAlive) return;
-                    playerSpinner.setVisibility(View.GONE);
-                    playerStatusText.setVisibility(View.VISIBLE);
-                    playerStatusText.setText("Server " + srv.title + " gagal: " + e.getMessage());
-                    toast("Coba pilih Mirror lain");
+                    failedMirrors.add(key);
+                    if (tryNextFallbackMirror()) {
+                        return;
+                    }
+                    showPlayerError("Server " + srv.title + " gagal: " + e.getMessage());
+                    toast("Semua mirror gagal — coba muat ulang atau buka Browser.");
                 });
             }
         });
     }
 
+    private boolean tryNextFallbackMirror() {
+        if (currentDetail == null) return false;
+        // 1) Try remaining mirrors in active quality group
+        if (activeQualityGroup != null) {
+            for (AnimeApi.ServerOption s : activeQualityGroup.servers) {
+                if (!failedMirrors.contains(mirrorKey(s))) {
+                    toast("Beralih otomatis ke mirror " + s.title + "...");
+                    resolveAndPlay(s);
+                    return true;
+                }
+            }
+        }
+        // 2) Try mirrors from any other quality group
+        for (AnimeApi.QualityGroup qg : currentDetail.qualities) {
+            for (AnimeApi.ServerOption s : qg.servers) {
+                if (!failedMirrors.contains(mirrorKey(s))) {
+                    activeQualityGroup = qg;
+                    currentQuality = qg.title;
+                    toast("Beralih otomatis ke " + qg.title + " • " + s.title + "...");
+                    resolveAndPlay(s);
+                    return true;
+                }
+            }
+        }
+        // 3) Fallback to episode default streaming URL
+        if (!defaultUrlAttempted && !currentDetail.defaultStreamingUrl.isEmpty()) {
+            defaultUrlAttempted = true;
+            currentQuality = "Auto";
+            activeQualityGroup = null;
+            activeServerId = "";
+            activeServerName = "Default";
+            updateActionPillLabels();
+            toast("Beralih ke server default...");
+            playEmbedUrl(currentDetail.defaultStreamingUrl);
+            return true;
+        }
+        return false;
+    }
+
     private void playEmbedUrl(String url) {
-        currentStreamUrl = url;
+        currentStreamUrl = url == null ? "" : url;
         showPlayerLoading("Memuat video player...");
-        webView.loadUrl(url);
+        webView.loadUrl(currentStreamUrl);
     }
 
     private void showPlayerLoading(String msg) {
-        playerSpinner.setVisibility(View.VISIBLE);
-        playerStatusText.setVisibility(View.VISIBLE);
-        playerStatusText.setText(msg);
+        if (playerSpinner != null) playerSpinner.setVisibility(View.VISIBLE);
+        if (playerStatusText != null) {
+            playerStatusText.setVisibility(View.VISIBLE);
+            playerStatusText.setText(msg);
+        }
+        if (playerErrorActions != null) playerErrorActions.setVisibility(View.GONE);
+    }
+
+    private void showPlayerError(String msg) {
+        if (playerSpinner != null) playerSpinner.setVisibility(View.GONE);
+        if (playerStatusText != null) {
+            playerStatusText.setVisibility(View.VISIBLE);
+            playerStatusText.setText(msg);
+        }
+        if (playerErrorActions != null) playerErrorActions.setVisibility(View.VISIBLE);
+    }
+
+    private void openExternalStream() {
+        String target = !currentStreamUrl.isEmpty() ? currentStreamUrl
+                : (currentDetail != null && !currentDetail.fallbackPageUrl.isEmpty() ? currentDetail.fallbackPageUrl : "");
+        if (!target.isEmpty()) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(target)));
+            } catch (Exception e) {
+                toast("Tidak bisa membuka browser eksternal.");
+            }
+        } else {
+            toast("URL streaming belum siap.");
+        }
     }
 
     private void updateActionPillLabels() {
@@ -1092,27 +1229,72 @@ public class AnimePlayerActivity extends Activity {
         sheetCard.removeAllViews();
         sheetCard.addView(sheetHandle(), sheetHandleLp());
         sheetCard.addView(text("Pilih Server Mirror", 16f, Color.WHITE, true), margins(wrap(), 0, 10, 0, 4));
-        sheetCard.addView(text("Kualitas aktif: " + currentQuality, 11.5f, AnimeTheme.ACCENT_LIGHT, false),
+        String srcLabel = currentDetail != null && !currentDetail.sourceName.isEmpty()
+                ? "  •  Sumber: " + currentDetail.sourceName : "";
+        sheetCard.addView(text("Kualitas aktif: " + currentQuality + srcLabel, 11.5f, AnimeTheme.ACCENT_LIGHT, false),
                 margins(wrap(), 0, 0, 0, 12));
 
-        if (activeQualityGroup == null || activeQualityGroup.servers.isEmpty()) {
-            if (currentDetail != null && !currentDetail.qualities.isEmpty()) {
-                activeQualityGroup = currentDetail.qualities.get(0);
-            } else {
-                sheetCard.addView(text("Hanya tersedia Server Default otomatis untuk episode ini.", 12f, AnimeTheme.MUTED, false),
-                        margins(wrap(), 0, 6, 0, 10));
-                showBottomSheet();
-                return;
+        ScrollView listScroll = new ScrollView(this);
+        listScroll.setVerticalScrollBarEnabled(false);
+        LinearLayout listCol = col();
+        int maxListH = Math.round(getResources().getDisplayMetrics().heightPixels * 0.45f);
+
+        boolean hasAny = false;
+        if (currentDetail != null && !currentDetail.defaultStreamingUrl.isEmpty()) {
+            hasAny = true;
+            boolean act = activeServerId.isEmpty() && "Default".equals(activeServerName);
+            listCol.addView(sheetOption("Server Default (Auto)", "Stream bawaan langsung dari sumber utama", act, v -> {
+                currentQuality = "Auto";
+                activeQualityGroup = null;
+                activeServerId = "";
+                activeServerName = "Default";
+                defaultUrlAttempted = true;
+                updateActionPillLabels();
+                closeBottomSheet();
+                playEmbedUrl(currentDetail.defaultStreamingUrl);
+            }), margins(match(), 0, 0, 0, 8));
+        }
+
+        if (currentDetail != null && !currentDetail.qualities.isEmpty()) {
+            for (final AnimeApi.QualityGroup qg : currentDetail.qualities) {
+                if (qg.servers.isEmpty()) continue;
+                hasAny = true;
+                listCol.addView(text(qg.title.toUpperCase(Locale.US) + " (" + qg.servers.size() + " mirror)",
+                        10.5f, AnimeTheme.DIM, true), margins(wrap(), 2, 6, 0, 6));
+                for (final AnimeApi.ServerOption srv : qg.servers) {
+                    boolean act = (!srv.serverId.isEmpty() && srv.serverId.equals(activeServerId))
+                            || (!srv.directUrl.isEmpty() && srv.directUrl.equals(currentStreamUrl));
+                    listCol.addView(sheetOption(srv.title, "Resolusi " + srv.quality, act, v -> {
+                        activeQualityGroup = qg;
+                        currentQuality = qg.title;
+                        closeBottomSheet();
+                        resolveAndPlay(srv);
+                    }), margins(match(), 0, 0, 0, 7));
+                }
             }
         }
 
-        for (final AnimeApi.ServerOption srv : activeQualityGroup.servers) {
-            boolean act = srv.serverId.equals(activeServerId);
-            sheetCard.addView(sheetOption(srv.title, "Resolusi " + srv.quality, act, v -> {
-                closeBottomSheet();
-                resolveAndPlay(srv);
-            }), margins(match(), 0, 0, 0, 8));
+        if (!hasAny) {
+            listCol.addView(text("Server mirror API belum tersedia atau sedang diblokir untuk episode ini.",
+                    12f, AnimeTheme.MUTED, false), margins(wrap(), 0, 6, 0, 12));
+            if (currentDetail != null && !currentDetail.fallbackPageUrl.isEmpty()) {
+                listCol.addView(sheetOption("Buka Halaman Episode di Browser", currentDetail.fallbackPageUrl, false, v -> {
+                    closeBottomSheet();
+                    openExternalStream();
+                }), margins(match(), 0, 0, 0, 8));
+            }
         }
+
+        listScroll.addView(listCol, match());
+        sheetCard.addView(listScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        listScroll.post(() -> {
+            if (listScroll.getHeight() > maxListH) {
+                ViewGroup.LayoutParams lp = listScroll.getLayoutParams();
+                lp.height = maxListH;
+                listScroll.setLayoutParams(lp);
+            }
+        });
         showBottomSheet();
     }
 

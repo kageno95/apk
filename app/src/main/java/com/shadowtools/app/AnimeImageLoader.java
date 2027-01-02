@@ -62,6 +62,9 @@ final class AnimeImageLoader {
             conn.setReadTimeout(12000);
             conn.setInstanceFollowRedirects(true);
             conn.setRequestProperty("User-Agent", UA);
+            if (urlStr.contains("otakudesu")) {
+                conn.setRequestProperty("Referer", "https://otakudesu.host/");
+            }
             if (conn.getResponseCode() < 200 || conn.getResponseCode() >= 300) return null;
             try (InputStream is = conn.getInputStream()) {
                 return BitmapFactory.decodeStream(is);
